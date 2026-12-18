@@ -17,7 +17,7 @@ If you are unsure whether an idea fits, open a feature request first and we can 
 
 ## Development setup
 
-Requirements: Node `24.18.x` (see `.nvmrc`) and npm `11.16.0`. No Cloudflare account is needed for local development.
+Requirements: Node 24.18 or newer 24.x (see `.nvmrc`) and npm 11 (the repo pins `11.16.0` in `packageManager`). No Cloudflare account is needed for local development.
 
 ```sh
 npm ci

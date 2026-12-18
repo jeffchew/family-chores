@@ -9,7 +9,7 @@ import { rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { isPlaceholderValue, readWranglerConfig } from './wrangler-config.js';
+import { prodDatabaseConfigError, readWranglerConfig } from './wrangler-config.js';
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
@@ -86,14 +86,15 @@ function main() {
     printHelp();
     return;
   }
+  if (!opts.name.trim() || !opts.email.trim()) {
+    printHelp();
+    throw new Error('--name and --email are required (see usage above)');
+  }
   const sql = buildBootstrapSql(opts);
   const cfg = readWranglerConfig();
   const dbName = opts.local ? 'DB' : cfg.prodDbName;
-  if (!opts.local && (isPlaceholderValue(dbName) || isPlaceholderValue(cfg.prodDbId))) {
-    throw new Error(
-      'wrangler.toml [env.production] D1 database is not configured yet. Set database_name and database_id first.',
-    );
-  }
+  const configError = opts.local ? '' : prodDatabaseConfigError(cfg);
+  if (configError) throw new Error(configError);
 
   const wranglerArgs = ['wrangler', 'd1', 'execute', dbName, '--config', 'wrangler.toml'];
   if (opts.local) {

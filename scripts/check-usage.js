@@ -8,9 +8,10 @@
 import { spawnSync } from 'node:child_process';
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { readWranglerConfig } from './wrangler-config.js';
+import { prodDatabaseConfigError, readWranglerConfig } from './wrangler-config.js';
 
-const PROD_DB_NAME = readWranglerConfig().prodDbName || 'family-chores-prod';
+const WRANGLER_CONFIG = readWranglerConfig();
+const PROD_DB_NAME = WRANGLER_CONFIG.prodDbName || 'family-chores-prod';
 const VALID_SORT_BY = new Set(['time', 'reads', 'writes', 'count']);
 
 // Cloudflare D1 Free plan limits recorded in ADR 0002.
@@ -231,6 +232,9 @@ function main() {
     console.log(`dry-run insights: npx ${cmds.insights.join(' ')}`);
     return;
   }
+
+  const configError = prodDatabaseConfigError(WRANGLER_CONFIG);
+  if (configError) throw new Error(configError);
 
   const info = runWranglerJson(cmds.info);
   let insights = [];
