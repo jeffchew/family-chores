@@ -1,0 +1,160 @@
+# Builds and signs the Android APK by hand (ADR 0024, docs/android-app.md). Run it from the
+# Actions tab when the app's icon, name, native plugins or version changes. Web changes never need
+# it, because the APK only shows the live site. Publishes a GitHub Release with compiled release
+# notes and the signed APK attached, emails recipients a one-tap download link and release notes,
+# and also keeps a 30-day workflow artifact.
+name: android-apk
+
+# Manual only: a build costs several Actions minutes and is rarely needed.
+on:
+  workflow_dispatch:
+    inputs:
+      notes:
+        description: Optional note to show at the top of the release notes
+        required: false
+        type: string
+      send_email:
+        description: Email the APK download link and release notes to recipients
+        required: false
+        default: true
+        type: boolean
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: android-app
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          fetch-tags: true
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+          cache-dependency-path: android-app/package-lock.json
+      # Fail fast before running Gradle if versionName was not bumped since the last release.
+      - name: Read release version
+        id: release
+        working-directory: .
+        run: |
+          node scripts/android-release-notes.js --meta >> "$GITHUB_OUTPUT"
+          TAG=$(node scripts/android-release-notes.js --meta | awk -F= '$1=="tag"{print $2}')
+          if git rev-parse -q --verify "refs/tags/$TAG" >/dev/null; then
+            TAG_SHA=$(git rev-list -n 1 "refs/tags/$TAG")
+            if [ "$TAG_SHA" != "$GITHUB_SHA" ]; then
+              echo "Release tag $TAG already exists on commit $TAG_SHA (current is $GITHUB_SHA)." >&2
+              echo "Bump versionCode and versionName in android-app/android/app/build.gradle before building a new release." >&2
+              exit 1
+            fi
+            echo "Tag $TAG already points to $GITHUB_SHA; will update the existing release."
+          fi
+      # The Android template targets JDK 21 (see android/app/capacitor.build.gradle).
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: gradle
+      - name: Install Capacitor
+        run: npm ci
+      # Copies the web folder and regenerates the plugin list into the Android project.
+      - name: Sync Capacitor
+        run: npx cap sync android
+      # The keystore is stored as base64 text in a secret. It lives only on this runner.
+      - name: Restore signing key
+        env:
+          KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+        run: |
+          test -n "$KEYSTORE_BASE64" || { echo "ANDROID_KEYSTORE_BASE64 secret is missing"; exit 1; }
+          echo "$KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/chores-release.p12"
+      # Optional Firebase Android config for FCM push notifications (ADR 0028). When omitted,
+      # Gradle skips the google-services plugin and builds a push-free WebView APK.
+      - name: Restore Firebase config (optional)
+        env:
+          GOOGLE_SERVICES_JSON_BASE64: ${{ secrets.GOOGLE_SERVICES_JSON_BASE64 }}
+        run: |
+          if [ -n "$GOOGLE_SERVICES_JSON_BASE64" ]; then
+            echo "$GOOGLE_SERVICES_JSON_BASE64" | base64 --decode > android/app/google-services.json
+          else
+            echo "GOOGLE_SERVICES_JSON_BASE64 is not set; building APK without Firebase push notifications."
+          fi
+      - name: Build signed release APK
+        working-directory: android-app/android
+        env:
+          ANDROID_KEYSTORE_FILE: ${{ runner.temp }}/chores-release.p12
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+        run: ./gradlew --no-daemon assembleRelease
+      # Fails the job if the APK is unsigned or its signature is broken, so a bad file is never
+      # offered for download.
+      - name: Verify signature
+        run: |
+          APKSIGNER=$(ls "$ANDROID_HOME"/build-tools/*/apksigner | sort -V | tail -n 1)
+          "$APKSIGNER" verify --print-certs android/app/build/outputs/apk/release/app-release.apk
+      - name: Compile release notes
+        working-directory: .
+        env:
+          APK_FILE_NAME: ${{ steps.release.outputs.apk_file_name }}
+          RELEASE_NOTE: ${{ inputs.notes }}
+        run: |
+          cp android-app/android/app/build/outputs/apk/release/app-release.apk "$RUNNER_TEMP/$APK_FILE_NAME"
+          node scripts/android-release-notes.js \
+            --apk "$RUNNER_TEMP/$APK_FILE_NAME" \
+            --repo "$GITHUB_REPOSITORY" \
+            --out "$RUNNER_TEMP/release-notes.md"
+          node scripts/android-release-notes.js \
+            --for-email \
+            --apk "$RUNNER_TEMP/$APK_FILE_NAME" \
+            --out "$RUNNER_TEMP/release-notes-email.md"
+      - name: Publish GitHub Release
+        id: publish
+        working-directory: .
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ steps.release.outputs.tag }}
+          TITLE: ${{ steps.release.outputs.title }}
+          APK_FILE_NAME: ${{ steps.release.outputs.apk_file_name }}
+          APK_PATH: ${{ runner.temp }}/${{ steps.release.outputs.apk_file_name }}
+          NOTES_FILE: ${{ runner.temp }}/release-notes.md
+        run: |
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" "$APK_PATH" --clobber
+            gh release edit "$TAG" --title "$TITLE" --notes-file "$NOTES_FILE"
+          else
+            gh release create "$TAG" "$APK_PATH" \
+              --target "$GITHUB_SHA" \
+              --title "$TITLE" \
+              --notes-file "$NOTES_FILE"
+          fi
+          ASSET_ID=$(gh api "repos/$GITHUB_REPOSITORY/releases/tags/$TAG" \
+            | jq -er --arg name "$APK_FILE_NAME" '.assets[] | select(.name == $name) | .id')
+          echo "asset_id=$ASSET_ID" >> "$GITHUB_OUTPUT"
+          RELEASE_URL=$(gh release view "$TAG" --json url --jq .url)
+          {
+            echo "## Published [$TITLE]($RELEASE_URL)"
+            echo ""
+            cat "$NOTES_FILE"
+          } >> "$GITHUB_STEP_SUMMARY"
+      - name: Email release notification
+        if: ${{ inputs.send_email != false }}
+        working-directory: .
+        env:
+          APP_URL: ${{ vars.APP_URL }}
+          RELEASE_NOTIFY_URL: ${{ vars.RELEASE_NOTIFY_URL }}
+          RELEASE_NOTIFY_SECRET: ${{ secrets.RELEASE_NOTIFY_SECRET }}
+          ANDROID_RELEASE_EMAILS: ${{ secrets.ANDROID_RELEASE_EMAILS }}
+          RELEASE_ASSET_ID: ${{ steps.publish.outputs.asset_id }}
+          EMAIL_NOTES_FILE: ${{ runner.temp }}/release-notes-email.md
+        run: node scripts/notify-android-release.js
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: family-chores-apk
+          path: ${{ runner.temp }}/${{ steps.release.outputs.apk_file_name }}
+          if-no-files-found: error
+          retention-days: 30

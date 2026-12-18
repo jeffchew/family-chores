@@ -1,0 +1,17 @@
+{
+  "appId": "com.example.chores",
+  "appName": "Family Chores",
+  "webDir": "www",
+  "server": {
+    "url": "https://chores.example.com",
+    "errorPath": "error.html"
+  },
+  "android": {
+    "backgroundColor": "#161616"
+  },
+  "plugins": {
+    "PushNotifications": {
+      "presentationOptions": ["badge", "sound", "alert"]
+    }
+  }
+}

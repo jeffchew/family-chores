@@ -1,0 +1,76 @@
+# Default environment is STAGING. Local dev and preview builds therefore can never bind
+# production data (ADR 0004). Production is opt-in through CLOUDFLARE_ENV=production,
+# which scripts/build.js sets only for the production branch.
+name = "family-chores-staging"
+main = "src/worker/index.ts"
+compatibility_date = "2026-11-01"
+workers_dev = true
+preview_urls = false
+
+# Static web app files. Unknown paths fall back to index.html so React can handle routing.
+# Only /api/* runs the Worker first, which keeps static requests free of Worker usage.
+[assets]
+not_found_handling = "single-page-application"
+run_worker_first = ["/api/*"]
+
+# Workers logs and traces in the Cloudflare dashboard.
+[observability]
+enabled = true
+
+# Staging database, bound as `DB` in the Worker (c.env.DB). Applied by hand (docs/adr/0004).
+[[d1_databases]]
+binding = "DB"
+database_name = "family-chores-staging"
+database_id = "REPLACE_WITH_STAGING_D1_ID"
+migrations_dir = "migrations"
+
+# Outgoing email (sign-in codes). Bound as `EMAIL` (c.env.EMAIL). Sender address comes from
+# `[vars].EMAIL_FROM` below. On the free plan this only reaches verified destination addresses (ADR 0001).
+[[send_email]]
+name = "EMAIL"
+
+[vars]
+APP_NAME = "Family Chores"
+EMAIL_FROM = "noreply@example.com"
+HOUSEHOLD_TIME_ZONE = "America/New_York"
+GITHUB_REPO = "your-username/your-family-chores-repo"
+
+# Worker Previews (PR branches) never inherit bindings. They get only what is listed here,
+# so the preview D1 is pinned to STAGING explicitly (ADR 0004). Never point this at prod.
+[[previews.d1_databases]]
+binding = "DB"
+database_name = "family-chores-staging"
+database_id = "REPLACE_WITH_STAGING_D1_ID"
+migrations_dir = "migrations"
+
+# Production overrides. Selected only when CLOUDFLARE_ENV=production (scripts/build.js).
+# Everything must be repeated here because environments do not inherit bindings or assets.
+[env.production]
+name = "family-chores"
+workers_dev = false
+preview_urls = false
+
+[env.production.assets]
+not_found_handling = "single-page-application"
+run_worker_first = ["/api/*"]
+
+[env.production.observability]
+enabled = true
+
+# Production database. Migrated automatically on deploy (scripts/deploy.js).
+[[env.production.d1_databases]]
+binding = "DB"
+database_name = "family-chores-prod"
+database_id = "REPLACE_WITH_PRODUCTION_D1_ID"
+migrations_dir = "migrations"
+
+# Outgoing email for production. Repeated because bindings are not inherited.
+[[env.production.send_email]]
+name = "EMAIL"
+
+# Household configuration vars for production. Repeated because environments do not inherit [vars].
+[env.production.vars]
+APP_NAME = "Family Chores"
+EMAIL_FROM = "noreply@example.com"
+HOUSEHOLD_TIME_ZONE = "America/New_York"
+GITHUB_REPO = "your-username/your-family-chores-repo"

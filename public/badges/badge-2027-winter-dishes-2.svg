@@ -1,0 +1,94 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256">
+  
+  <defs>
+    <linearGradient id="bronzeGrad" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#f2c49b"/>
+      <stop offset="35%" stop-color="#c9844e"/>
+      <stop offset="70%" stop-color="#9e5a2b"/>
+      <stop offset="100%" stop-color="#e3a776"/>
+    </linearGradient>
+    <linearGradient id="bronzeInner" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#b8def5"/>
+      <stop offset="100%" stop-color="#74b2dc"/>
+    </linearGradient>
+    <linearGradient id="silverGrad" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#ffffff"/>
+      <stop offset="30%" stop-color="#d4dce3"/>
+      <stop offset="65%" stop-color="#8b9aa8"/>
+      <stop offset="100%" stop-color="#e8eff5"/>
+    </linearGradient>
+    <linearGradient id="silverInner" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#2c6799"/>
+      <stop offset="55%" stop-color="#4292c4"/>
+      <stop offset="100%" stop-color="#1e4970"/>
+    </linearGradient>
+    <linearGradient id="goldGrad" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#fff0a6"/>
+      <stop offset="32%" stop-color="#f4c44e"/>
+      <stop offset="70%" stop-color="#b87d1a"/>
+      <stop offset="100%" stop-color="#fce07c"/>
+    </linearGradient>
+    <linearGradient id="goldInner" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#152b54"/>
+      <stop offset="60%" stop-color="#23487a"/>
+      <stop offset="100%" stop-color="#10203d"/>
+    </linearGradient>
+    <linearGradient id="prismGrad" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#e0f7ff"/>
+      <stop offset="28%" stop-color="#8ce0ff"/>
+      <stop offset="55%" stop-color="#d5c6ff"/>
+      <stop offset="80%" stop-color="#a2e8f5"/>
+      <stop offset="100%" stop-color="#ffffff"/>
+    </linearGradient>
+    <linearGradient id="auroraInner" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#17385c"/>
+      <stop offset="40%" stop-color="#247387"/>
+      <stop offset="75%" stop-color="#493982"/>
+      <stop offset="100%" stop-color="#182752"/>
+    </linearGradient>
+    <linearGradient id="gloss" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#ffffff" stop-opacity="0.34"/>
+      <stop offset="45%" stop-color="#ffffff" stop-opacity="0.06"/>
+      <stop offset="100%" stop-color="#ffffff" stop-opacity="0"/>
+    </linearGradient>
+    <radialGradient id="bubbleGrad" cx="35%" cy="30%" r="70%">
+      <stop offset="0%" stop-color="#ffffff" stop-opacity="0.95"/>
+      <stop offset="45%" stop-color="#b3e8ff" stop-opacity="0.55"/>
+      <stop offset="80%" stop-color="#f2b8ff" stop-opacity="0.65"/>
+      <stop offset="100%" stop-color="#6cc4ff" stop-opacity="0.85"/>
+    </radialGradient>
+  </defs>
+  <path d="M128,20 C150,20 162,36 182,42 C202,48 216,66 218,88 C220,108 232,122 224,144 C216,166 214,186 196,198 C178,210 154,226 128,232 C102,226 78,210 60,198 C42,186 40,166 32,144 C24,122 36,108 38,88 C40,66 54,48 74,42 C94,36 106,20 128,20 Z" fill="url(#silverGrad)" stroke="#3b4956" stroke-width="5" stroke-linejoin="round"/>
+  <path d="M128,42 C146,42 156,54 172,60 C188,66 198,80 199,98 C200,114 208,126 202,144 C196,162 192,174 178,184 C162,194 146,204 128,208 C110,204 94,194 78,184 C64,174 60,162 54,144 C48,126 56,114 57,98 C58,80 68,66 84,60 C100,54 110,42 128,42 Z" fill="url(#silverInner)" stroke="#3b4956" stroke-width="3.5"/>
+  <clipPath id="clip2"><path d="M128,44 C146,44 156,56 172,62 C186,67 196,81 197,98 C198,114 206,126 200,143 C194,160 190,172 177,182 C162,192 146,202 128,206 C110,202 94,192 79,182 C66,172 62,160 56,143 C50,126 58,114 59,98 C60,81 70,67 84,62 C100,56 110,44 128,44 Z"/></clipPath>
+  <g clip-path="url(#clip2)">
+    
+    <!-- Crossed foamy scrub brush behind plate shield -->
+    <g transform="rotate(-38 128 126)">
+      <rect x="122" y="66" width="12" height="118" rx="6" fill="#f7c85c" stroke="#5c3b09" stroke-width="2.8"/>
+      <rect x="114" y="60" width="28" height="22" rx="6" fill="#7be0ff" stroke="#1e4970" stroke-width="2.8"/>
+    </g>
+    <!-- Heroic sparkling ceramic plate shield -->
+    <circle cx="128" cy="126" r="46" fill="#ffffff" stroke="#2c5373" stroke-width="4"/>
+    <circle cx="128" cy="126" r="32" fill="#e6f5ff" stroke="#7fb2d4" stroke-width="2.8"/>
+    <path d="M114,104 Q114,114 124,114 Q114,114 114,124 Q114,114 104,114 Q114,114 114,104Z" fill="#62c3ff"/>
+    <path d="M144,126 Q144,134 152,134 Q144,134 144,142 Q144,134 136,134 Q144,134 144,126Z" fill="#ffd966"/>
+    <circle cx="82" cy="92" r="11" fill="url(#bubbleGrad)" stroke="#ffffff" stroke-width="1.8"/>
+    <circle cx="174" cy="96" r="9" fill="url(#bubbleGrad)" stroke="#ffffff" stroke-width="1.8"/>
+    <circle cx="168" cy="156" r="12" fill="url(#bubbleGrad)" stroke="#ffffff" stroke-width="1.8"/>
+    <g opacity="0.9"><line x1="75.0" y1="152.0" x2="93.0" y2="152.0" stroke="#ffffff" stroke-width="1.5" stroke-linecap="round"/><line x1="79.5" y1="144.2" x2="88.5" y2="159.8" stroke="#ffffff" stroke-width="1.5" stroke-linecap="round"/><line x1="88.5" y1="144.2" x2="79.5" y2="159.8" stroke="#ffffff" stroke-width="1.5" stroke-linecap="round"/><circle cx="84" cy="152" r="2.0" fill="#ffffff"/></g>
+  
+    <ellipse cx="112" cy="86" rx="70" ry="36" fill="url(#gloss)"/>
+  </g>
+  <g opacity="0.9"><line x1="37.0" y1="128.0" x2="51.0" y2="128.0" stroke="#eef6fc" stroke-width="1.2" stroke-linecap="round"/><line x1="40.5" y1="121.9" x2="47.5" y2="134.1" stroke="#eef6fc" stroke-width="1.2" stroke-linecap="round"/><line x1="47.5" y1="121.9" x2="40.5" y2="134.1" stroke="#eef6fc" stroke-width="1.2" stroke-linecap="round"/><circle cx="44" cy="128" r="1.5" fill="#eef6fc"/></g>
+  <g opacity="0.9"><line x1="205.0" y1="128.0" x2="219.0" y2="128.0" stroke="#eef6fc" stroke-width="1.2" stroke-linecap="round"/><line x1="208.5" y1="121.9" x2="215.5" y2="134.1" stroke="#eef6fc" stroke-width="1.2" stroke-linecap="round"/><line x1="215.5" y1="121.9" x2="208.5" y2="134.1" stroke="#eef6fc" stroke-width="1.2" stroke-linecap="round"/><circle cx="212" cy="128" r="1.5" fill="#eef6fc"/></g>
+  <polygon points="114.0,23.0 116.9,30.0 124.5,30.6 118.8,35.5 120.5,42.9 114.0,39.0 107.5,42.9 109.2,35.5 103.5,30.6 111.1,30.0" fill="url(#silverGrad)" stroke="#3b4956" stroke-width="2.4" stroke-linejoin="round"/>
+  <polygon points="142.0,23.0 144.9,30.0 152.5,30.6 146.8,35.5 148.5,42.9 142.0,39.0 135.5,42.9 137.2,35.5 131.5,30.6 139.1,30.0" fill="url(#silverGrad)" stroke="#3b4956" stroke-width="2.4" stroke-linejoin="round"/>
+  
+  <g>
+    <path d="M52,192 L24,202 L38,215 L28,229 L68,216 Z" fill="url(#silverGrad)" stroke="#3b4956" stroke-width="3.5" stroke-linejoin="round"/>
+    <path d="M204,192 L232,202 L218,215 L228,229 L188,216 Z" fill="url(#silverGrad)" stroke="#3b4956" stroke-width="3.5" stroke-linejoin="round"/>
+    <path d="M56,184 Q128,168 200,184 L194,218 Q128,202 62,218 Z" fill="url(#silverGrad)" stroke="#3b4956" stroke-width="4" stroke-linejoin="round"/>
+    <text x="128" y="205" text-anchor="middle" font-family="Segoe UI, Arial Black, sans-serif" font-weight="900" font-size="30" letter-spacing="1.5" fill="#25323d" stroke="#3b4956" stroke-width="1.2">2027</text>
+  </g>
+</svg>

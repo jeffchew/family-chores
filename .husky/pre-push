@@ -1,0 +1,3 @@
+# Last local gate before a push, which deploys when it targets main. Runs typecheck, lint,
+# format, migration and docs checks. Never skip it (ADR 0006).
+npm run check

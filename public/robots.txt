@@ -1,0 +1,4 @@
+# Without this file the single-page-app fallback answers /robots.txt with the HTML shell, which
+# Lighthouse reports as an invalid robots.txt. Everything is allowed; the app is behind sign-in.
+User-agent: *
+Allow: /

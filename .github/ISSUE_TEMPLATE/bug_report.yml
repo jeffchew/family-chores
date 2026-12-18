@@ -1,0 +1,66 @@
+# Bug report form (ADR 0038). Asks for what a maintainer needs to reproduce a problem on a
+# self-hosted deployment, and reminds reporters not to paste household data or secrets.
+name: Bug report
+description: Something is broken or behaves differently from the docs.
+labels: ['bug']
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for taking the time to report a bug. Please **do not** include real names, email
+        addresses, children's data, `wrangler.toml` IDs, or secrets. For security problems, use a
+        [private security advisory](https://github.com/jeffchew/family-chores/security/advisories/new)
+        instead.
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened?
+      description: A clear description of the bug, and what you expected to happen instead.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      description: Which role (parent or kid), which screen, and what you clicked.
+      placeholder: |
+        1. Sign in as a kid
+        2. Open Home
+        3. Tap "I did it" on a chore
+        4. See error
+    validations:
+      required: true
+  - type: dropdown
+    id: where
+    attributes:
+      label: Where does it happen?
+      multiple: true
+      options:
+        - Web browser (desktop)
+        - Web browser (phone)
+        - Installed PWA
+        - Android APK
+        - Local dev (npm run dev)
+        - Setup / deploy scripts
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Version or commit
+      description: The template commit your deployment is based on (`git rev-parse --short HEAD`).
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs or screenshots
+      description: Browser console errors, Worker logs, or screenshots. Remove personal data first.
+      render: text
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Before submitting
+      options:
+        - label: I searched existing issues and this is not a duplicate.
+          required: true
+        - label: I removed real names, emails, and secrets from this report.
+          required: true

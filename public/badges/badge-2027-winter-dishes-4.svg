@@ -1,0 +1,101 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256">
+  
+  <defs>
+    <linearGradient id="bronzeGrad" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#f2c49b"/>
+      <stop offset="35%" stop-color="#c9844e"/>
+      <stop offset="70%" stop-color="#9e5a2b"/>
+      <stop offset="100%" stop-color="#e3a776"/>
+    </linearGradient>
+    <linearGradient id="bronzeInner" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#b8def5"/>
+      <stop offset="100%" stop-color="#74b2dc"/>
+    </linearGradient>
+    <linearGradient id="silverGrad" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#ffffff"/>
+      <stop offset="30%" stop-color="#d4dce3"/>
+      <stop offset="65%" stop-color="#8b9aa8"/>
+      <stop offset="100%" stop-color="#e8eff5"/>
+    </linearGradient>
+    <linearGradient id="silverInner" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#2c6799"/>
+      <stop offset="55%" stop-color="#4292c4"/>
+      <stop offset="100%" stop-color="#1e4970"/>
+    </linearGradient>
+    <linearGradient id="goldGrad" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#fff0a6"/>
+      <stop offset="32%" stop-color="#f4c44e"/>
+      <stop offset="70%" stop-color="#b87d1a"/>
+      <stop offset="100%" stop-color="#fce07c"/>
+    </linearGradient>
+    <linearGradient id="goldInner" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#152b54"/>
+      <stop offset="60%" stop-color="#23487a"/>
+      <stop offset="100%" stop-color="#10203d"/>
+    </linearGradient>
+    <linearGradient id="prismGrad" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#e0f7ff"/>
+      <stop offset="28%" stop-color="#8ce0ff"/>
+      <stop offset="55%" stop-color="#d5c6ff"/>
+      <stop offset="80%" stop-color="#a2e8f5"/>
+      <stop offset="100%" stop-color="#ffffff"/>
+    </linearGradient>
+    <linearGradient id="auroraInner" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#17385c"/>
+      <stop offset="40%" stop-color="#247387"/>
+      <stop offset="75%" stop-color="#493982"/>
+      <stop offset="100%" stop-color="#182752"/>
+    </linearGradient>
+    <linearGradient id="gloss" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#ffffff" stop-opacity="0.34"/>
+      <stop offset="45%" stop-color="#ffffff" stop-opacity="0.06"/>
+      <stop offset="100%" stop-color="#ffffff" stop-opacity="0"/>
+    </linearGradient>
+    <radialGradient id="bubbleGrad" cx="35%" cy="30%" r="70%">
+      <stop offset="0%" stop-color="#ffffff" stop-opacity="0.95"/>
+      <stop offset="45%" stop-color="#b3e8ff" stop-opacity="0.55"/>
+      <stop offset="80%" stop-color="#f2b8ff" stop-opacity="0.65"/>
+      <stop offset="100%" stop-color="#6cc4ff" stop-opacity="0.85"/>
+    </radialGradient>
+  </defs>
+  <!-- Crystal Wings -->
+  <path d="M62,150 L20,126 L36,118 L14,96 L38,94 L22,68 L58,86 L68,128 Z" fill="url(#prismGrad)" stroke="#3e5980" stroke-width="3.5" stroke-linejoin="round"/>
+  <path d="M194,150 L236,126 L220,118 L242,96 L218,94 L234,68 L198,86 L188,128 Z" fill="url(#prismGrad)" stroke="#3e5980" stroke-width="3.5" stroke-linejoin="round"/>
+  <!-- Ice Crystal Crown -->
+  <path d="M90,64 L82,34 L106,48 L128,18 L150,48 L174,34 L166,64 Z" fill="url(#prismGrad)" stroke="#3e5980" stroke-width="3.5" stroke-linejoin="round"/>
+  <polygon points="128,30 135,44 128,54 121,44" fill="#5fd2ff" stroke="#3e5980" stroke-width="2"/>
+  <path d="M66,35 Q66,44 75,44 Q66,44 66,53 Q66,44 57,44 Q66,44 66,35Z" fill="#ffd76a"/>
+  <path d="M82,17 Q82,24 89,24 Q82,24 82,31 Q82,24 75,24 Q82,24 82,17Z" fill="#ffd76a"/>
+  <path d="M174,17 Q174,24 181,24 Q174,24 174,31 Q174,24 167,24 Q174,24 174,17Z" fill="#ffd76a"/>
+  <path d="M190,35 Q190,44 199,44 Q190,44 190,53 Q190,44 181,44 Q190,44 190,35Z" fill="#ffd76a"/>
+  <!-- Prismatic Shield -->
+  <path d="M128,58 L200,78 L192,152 C188,188 160,218 128,236 C96,218 68,188 64,152 L56,78 Z" fill="url(#prismGrad)" stroke="#3e5980" stroke-width="5" stroke-linejoin="round"/>
+  <path d="M128,72 L186,88 L179,150 C176,180 153,204 128,219 C103,204 80,180 77,150 L70,88 Z" fill="url(#auroraInner)" stroke="#3e5980" stroke-width="3.5" stroke-linejoin="round"/>
+  <clipPath id="clip4"><path d="M128,74 L184,89 L177,149 C174,178 152,202 128,216 C104,202 82,178 79,149 L72,89 Z"/></clipPath>
+  <g clip-path="url(#clip4)">
+    <path d="M65,112 Q110,82 142,108 T200,98 L200,136 Q155,152 115,126 T65,146 Z" fill="#5ce8d4" opacity="0.28"/>
+    
+    <!-- Radiant crystal platter behind golden chalice/goblet -->
+    <ellipse cx="128" cy="156" rx="48" ry="18" fill="#e8f9ff" stroke="#2d5278" stroke-width="3.2"/>
+    <ellipse cx="128" cy="155" rx="34" ry="11" fill="#bdeaff" stroke="#5c9cc4" stroke-width="2"/>
+    <!-- Royal golden goblet -->
+    <path d="M104,96 L152,96 L146,126 C144,136 136,142 128,142 C120,142 112,136 110,126 Z" fill="url(#goldGrad)" stroke="#6b4408" stroke-width="3.2"/>
+    <rect x="123" y="140" width="10" height="14" fill="url(#goldGrad)" stroke="#6b4408" stroke-width="2.5"/>
+    <ellipse cx="128" cy="156" rx="18" ry="6" fill="url(#goldGrad)" stroke="#6b4408" stroke-width="2.5"/>
+    <!-- Magical iridescent soap bubbles -->
+    <circle cx="92" cy="112" r="12" fill="url(#bubbleGrad)" stroke="#ffffff" stroke-width="1.8"/>
+    <circle cx="164" cy="110" r="14" fill="url(#bubbleGrad)" stroke="#ffffff" stroke-width="1.8"/>
+    <circle cx="152" cy="144" r="9" fill="url(#bubbleGrad)" stroke="#ffffff" stroke-width="1.6"/>
+    <path d="M128,79 Q128,88 137,88 Q128,88 128,97 Q128,88 119,88 Q128,88 128,79Z" fill="#ffe58f"/>
+    <path d="M102,129 Q102,136 109,136 Q102,136 102,143 Q102,136 95,136 Q102,136 102,129Z" fill="#9cf5ff"/>
+  
+    <ellipse cx="116" cy="100" rx="62" ry="30" fill="url(#gloss)"/>
+  </g>
+  
+  <g>
+    <path d="M52,192 L24,202 L38,215 L28,229 L68,216 Z" fill="url(#prismGrad)" stroke="#3e5980" stroke-width="3.5" stroke-linejoin="round"/>
+    <path d="M204,192 L232,202 L218,215 L228,229 L188,216 Z" fill="url(#prismGrad)" stroke="#3e5980" stroke-width="3.5" stroke-linejoin="round"/>
+    <path d="M56,184 Q128,168 200,184 L194,218 Q128,202 62,218 Z" fill="url(#prismGrad)" stroke="#3e5980" stroke-width="4" stroke-linejoin="round"/>
+    <text x="128" y="205" text-anchor="middle" font-family="Segoe UI, Arial Black, sans-serif" font-weight="900" font-size="30" letter-spacing="1.5" fill="#f2b724" stroke="#3e5980" stroke-width="1.2">2027</text>
+  </g>
+</svg>

@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Colour of the launch splash. Matches the dark theme colour in the web manifest, so the
+     moment before the site loads looks like the site instead of a white flash. -->
+<resources>
+    <color name="splash_background">#161616</color>
+</resources>

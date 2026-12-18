@@ -1,0 +1,18 @@
+// TypeScript settings for Playwright browser tests and playwright.config.ts. Type checking only
+// (noEmit). Kept separate from tsconfig.web.json and tsconfig.worker.json because Playwright runs
+// in Node while also evaluating browser callbacks inside `page.evaluate`.
+{
+  "compilerOptions": {
+    "target": "ES2022",
+    "lib": ["ES2022", "DOM"],
+    "module": "ESNext",
+    "moduleResolution": "bundler",
+    "strict": true,
+    "noUncheckedIndexedAccess": true,
+    "noEmit": true,
+    "skipLibCheck": true,
+    "isolatedModules": true,
+    "types": ["node"]
+  },
+  "include": ["./**/*.ts", "../playwright.config.ts", "../playwright.screenshots.config.ts"]
+}

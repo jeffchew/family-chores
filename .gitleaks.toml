@@ -1,0 +1,27 @@
+# Gitleaks configuration. Permanent. Loaded automatically by `gitleaks` in `.husky/pre-commit`
+# and in `.github/workflows/ci.yml` (`secrets` job).
+#
+# Extends the built-in gitleaks ruleset with narrowly scoped `generic-api-key` allowlists
+# (synthetic `fcm-*` test push tokens under `tests/` and `badge-*` icon keys in the badge artwork
+# catalog and its tests), so real secrets anywhere are still caught. Uses `[[rules.allowlists]]`
+# for compatibility with gitleaks 8.24.x in CI.
+
+[extend]
+useDefault = true
+
+[[rules]]
+id = "generic-api-key"
+
+  [[rules.allowlists]]
+  description = "Synthetic FCM push tokens used in tests"
+  condition = "AND"
+  regexTarget = "secret"
+  paths = ['''^tests/''']
+  regexes = ['''^fcm-[a-z0-9-]+$''']
+
+  [[rules.allowlists]]
+  description = "Custom badge artwork icon keys (badge-*)"
+  condition = "AND"
+  regexTarget = "secret"
+  paths = ['''^src/web/badgeArt\.ts$''', '''^tests/badgeArt\.test\.ts$''']
+  regexes = ['''^badge-[a-z0-9-]+$''']

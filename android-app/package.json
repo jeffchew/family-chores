@@ -1,0 +1,13 @@
+{
+  "name": "family-chores-android",
+  "version": "1.0.0",
+  "description": "Android shell for chores.example.com: a Capacitor WebView that loads the live site. See docs/android-app.md and ADR 0024.",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "@capacitor/android": "8.6.3",
+    "@capacitor/cli": "8.6.3",
+    "@capacitor/core": "8.6.3",
+    "@capacitor/push-notifications": "8.1.3"
+  }
+}

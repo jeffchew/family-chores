@@ -1,0 +1,21 @@
+<!doctype html>
+<!-- HTML shell. Permanent. Vite injects the built scripts and styles. React mounts into #root (src/web/main.tsx). -->
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <!-- Browser toolbar color on mobile. Matches the manifest in vite.config.ts. -->
+    <meta name="theme-color" content="#161616" />
+    <meta
+      name="description"
+      content="A family chores app: kids tick off chores, parents approve them, and the money adds up."
+    />
+    <link rel="icon" href="/icon.svg" type="image/svg+xml" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <title>Family Chores</title>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="/src/web/main.tsx"></script>
+  </body>
+</html>

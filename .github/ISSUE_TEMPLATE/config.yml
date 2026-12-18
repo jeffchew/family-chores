@@ -1,0 +1,10 @@
+# Issue chooser settings (ADR 0038). Blank issues are off so reports use a form. Security
+# problems go to private advisories, and setup questions go to the self-hosting guide first.
+blank_issues_enabled: false
+contact_links:
+  - name: Report a security vulnerability
+    url: https://github.com/jeffchew/family-chores/security/advisories/new
+    about: Please report security problems privately, not in a public issue. See SECURITY.md.
+  - name: Self-hosting guide
+    url: https://github.com/jeffchew/family-chores/blob/main/docs/self-hosting.md
+    about: Step-by-step setup, required accounts, and the $0/month guardrails.

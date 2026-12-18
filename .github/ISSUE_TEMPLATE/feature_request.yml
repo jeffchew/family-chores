@@ -1,0 +1,40 @@
+# Feature request form (ADR 0038). Points requesters at the project's single-family scope and
+# non-goals (ADR 0033) up front so ideas that need multi-tenancy or billing are not filed.
+name: Feature request
+description: Suggest an idea that would help a single family using their own deployment.
+labels: ['enhancement']
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Family Chores is a **single-family, self-hosted** app that stays on $0/month free tiers.
+        Multi-household hosting, accounts for other families, billing, and app-store publishing
+        are intentional non-goals (see CONTRIBUTING.md).
+  - type: textarea
+    id: problem
+    attributes:
+      label: What problem would this solve?
+      description: Describe the situation in your household that this would help with.
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed solution
+      description: What you would like to happen. Mockups or examples are welcome.
+    validations:
+      required: true
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives considered
+      description: Workarounds you use today, or other approaches you thought about.
+  - type: checkboxes
+    id: scope
+    attributes:
+      label: Scope check
+      options:
+        - label: This works for a single family on one deployment (no multi-tenancy).
+          required: true
+        - label: This can stay within Cloudflare's free tier.
+          required: true

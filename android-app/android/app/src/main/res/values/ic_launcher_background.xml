@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Background of the adaptive launcher icon: the same blue as the rounded square in
+     public/icon.svg, so the home-screen icon matches the web app's icon. -->
+<resources>
+    <color name="ic_launcher_background">#0F62FE</color>
+</resources>

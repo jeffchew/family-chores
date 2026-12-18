@@ -1,0 +1,2385 @@
+// Global styles for the web app. Permanent. Imported once by main.tsx.
+// Use Carbon tokens (spacing, theme colors) rather than raw values. Stylelint rejects hex colors.
+
+// Selective Carbon Design System styles. $font-path tells Vite where to find the IBM Plex font
+// files, because Carbon's default path does not resolve under Vite.
+// Only IBM Plex Sans is loaded (Mono/Serif are unused), only the g10/g100 theme zones are emitted,
+// and only the Carbon component stylesheets actually used by this app are compiled.
+@use '@carbon/styles/scss/config' with (
+  $font-path: '@ibm/plex'
+);
+@use '@carbon/styles/scss/themes';
+@use '@carbon/styles/scss/theme';
+@use '@carbon/styles/scss/reset';
+@use '@carbon/styles/scss/fonts' with (
+  $fonts: (
+    IBM-Plex-Mono: false,
+    IBM-Plex-Serif: false,
+  )
+);
+@use '@carbon/styles/scss/grid';
+@use '@carbon/styles/scss/layer';
+@use '@carbon/styles/scss/layout';
+@use '@carbon/styles/scss/zone' with (
+  $zones: (
+    g10: themes.$g10,
+    g100: themes.$g100,
+  )
+);
+@use '@carbon/styles/scss/utilities/visually-hidden';
+
+// Carbon component stylesheets used by src/web/** (keep sorted; add new ones when adopting a component).
+@use '@carbon/styles/scss/components/action-set';
+@use '@carbon/styles/scss/components/big-number';
+@use '@carbon/styles/scss/components/button';
+@use '@carbon/styles/scss/components/card';
+@use '@carbon/styles/scss/components/checkbox';
+@use '@carbon/styles/scss/components/content-switcher';
+@use '@carbon/styles/scss/components/data-table';
+@use '@carbon/styles/scss/components/date-picker';
+@use '@carbon/styles/scss/components/form';
+@use '@carbon/styles/scss/components/inline-loading';
+@use '@carbon/styles/scss/components/link';
+@use '@carbon/styles/scss/components/loading';
+@use '@carbon/styles/scss/components/modal';
+@use '@carbon/styles/scss/components/notification';
+@use '@carbon/styles/scss/components/number-input';
+@use '@carbon/styles/scss/components/pagination';
+@use '@carbon/styles/scss/components/popover';
+@use '@carbon/styles/scss/components/progress-bar';
+@use '@carbon/styles/scss/components/radio-button';
+@use '@carbon/styles/scss/components/scroll-gradient';
+@use '@carbon/styles/scss/components/search';
+@use '@carbon/styles/scss/components/select';
+@use '@carbon/styles/scss/components/side-panel';
+@use '@carbon/styles/scss/components/slider';
+@use '@carbon/styles/scss/components/stack';
+@use '@carbon/styles/scss/components/tabs';
+@use '@carbon/styles/scss/components/tag';
+@use '@carbon/styles/scss/components/text-area';
+@use '@carbon/styles/scss/components/text-input';
+@use '@carbon/styles/scss/components/tile';
+@use '@carbon/styles/scss/components/toggle';
+@use '@carbon/styles/scss/components/tooltip';
+@use '@carbon/styles/scss/components/ui-shell';
+
+// Color tokens used for the pre-mount dark fallback so the page never flashes white.
+@use '@carbon/styles/scss/colors' as colors;
+
+// Spacing tokens such as $spacing-05, used below.
+@use '@carbon/styles/scss/spacing' as *;
+
+// breakpoint-down(), used to switch the layout between phone and wide screen.
+@use '@carbon/styles/scss/breakpoint' as *;
+
+// Typography tokens and mixins (type-style, font-weight).
+@use '@carbon/styles/scss/type' as *;
+
+// Dark fallback matching the PWA manifest (g100) before React mounts <Theme className="app-root">.
+// Prevents a jarring white screen during initial boot or if a script load fails.
+html,
+body {
+  background: colors.$gray-100;
+  color: colors.$gray-10;
+}
+
+// Page wrapper. min-height uses dvh so mobile browser toolbars do not cause extra scrolling.
+.app-shell {
+  box-sizing: border-box;
+  min-height: 100dvh;
+  padding: $spacing-07;
+}
+
+// The "API online" tag, spaced away from the notification below it.
+.app-status {
+  margin-block-end: $spacing-05;
+}
+
+// The themed page wrapper (the Theme element in App.tsx). The theme's color variables only exist
+// inside it, so it paints the background and fills the screen. Without this the area below short
+// content shows the browser's white.
+.app-root {
+  min-block-size: 100dvh;
+  background: var(--cds-background);
+  color: var(--cds-text-primary);
+}
+
+// The page content next to the side navigation. Carbon's own margin is wrong for this app: it
+// reserves 48px (the rail) when the nav is a fixed 256px column on a wide screen, so the content
+// slid under the nav. On a wide screen (lg and up) the nav is always open, so the content starts
+// after its full width (16rem). Below lg the nav is a drawer that slides over the content, so the
+// content uses the full width of the phone. A kid has no side navigation, so only a parent's
+// content (.has-side-nav) gets the margin. The id selector makes this win over Carbon's own
+// margin rules without naming a Carbon class.
+.app-root #main-content {
+  margin-inline-start: 0;
+
+  &.has-side-nav {
+    margin-inline-start: 16rem;
+
+    @include breakpoint-down('lg') {
+      margin-inline-start: 0;
+    }
+  }
+}
+
+// Sign-in is a single narrow column so the form is easy to read on a phone and on a desktop.
+.app-narrow {
+  max-inline-size: 28rem;
+  margin-inline: auto;
+}
+
+// The theme switcher in the profile menu (ADR 0015, 0025). Its group legend ("Theme") names the
+// control for a screen reader, so it is hidden on screen the way Carbon hides its own labels.
+.theme-slot legend {
+  position: absolute;
+  overflow: hidden;
+  block-size: 1px;
+  inline-size: 1px;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+// Spacing for the package's group wrapper (the Labs stylesheet is not imported for one rule).
+.theme-slot fieldset {
+  margin: 0;
+}
+
+// Round profile picture (Avatar.tsx, ADR 0026). The image fills the circle; without one the
+// initials sit on a Carbon layer color.
+.avatar {
+  @include font-weight('semibold');
+
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  border-radius: 50%;
+  background: var(--cds-layer-accent-01);
+  color: var(--cds-text-primary);
+  line-height: 1;
+}
+
+.avatar-size-sm {
+  inline-size: 2rem;
+  block-size: 2rem;
+  font-size: 0.75rem;
+}
+
+.avatar-size-md {
+  inline-size: 2.5rem;
+  block-size: 2.5rem;
+  font-size: 0.875rem;
+}
+
+.avatar-size-lg {
+  inline-size: 3rem;
+  block-size: 3rem;
+  font-size: 1.125rem;
+}
+
+.avatar-size-xl {
+  inline-size: 5rem;
+  block-size: 5rem;
+  font-size: 1.75rem;
+}
+
+.avatar-initials::before {
+  content: attr(data-initials);
+}
+
+.avatar-image {
+  inline-size: 100%;
+  block-size: 100%;
+  object-fit: cover;
+}
+
+// The cropper needs a box with a size to draw in (AvatarCropModal.tsx).
+.avatar-crop {
+  position: relative;
+  block-size: 18rem;
+  margin-block-end: $spacing-05;
+  background: var(--cds-layer-01);
+}
+
+// The real file input is hidden; the "Add picture" button opens it.
+.avatar-file-input {
+  position: absolute;
+  overflow: hidden;
+  block-size: 1px;
+  inline-size: 1px;
+  clip-path: inset(50%);
+}
+
+// Picture and its buttons side by side on My settings; they wrap on a narrow phone.
+.avatar-setting {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: $spacing-05;
+  margin-block-end: $spacing-05;
+}
+
+.avatar-setting-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: $spacing-03;
+}
+
+// Equal-width tabs sized to the longest label on wide screens, full width on narrow viewports.
+.settings-switcher {
+  display: inline-grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  inline-size: fit-content;
+  max-inline-size: 100%;
+  margin-block: $spacing-05 $spacing-06;
+
+  @include breakpoint-down('md') {
+    inline-size: 100%;
+  }
+}
+
+// A person's picture and its buttons on a People card.
+.person-picture {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: $spacing-05;
+  margin-block-end: $spacing-05;
+}
+
+// The profile menu panel in the header (ProfileMenu.tsx, ADR 0025). The Popover sits at the right
+// end of the header bar; the panel hangs under it, aligned to the right edge.
+.profile-menu-panel {
+  min-inline-size: 16rem;
+  padding: $spacing-05;
+  background: var(--cds-layer-01);
+  color: var(--cds-text-primary);
+}
+
+.profile-menu-who {
+  display: flex;
+  align-items: center;
+  gap: $spacing-05;
+  margin-block-end: $spacing-05;
+}
+
+.profile-menu-name {
+  @include font-weight('semibold');
+}
+
+.profile-menu-role {
+  @include type-style('body-short-01');
+
+  color: var(--cds-text-secondary);
+}
+
+.profile-menu-list {
+  margin-block-start: $spacing-05;
+  padding: 0;
+  list-style: none;
+}
+
+// A divider sets the "View as" links apart from My settings and Sign out.
+.profile-menu-divided {
+  padding-block-start: $spacing-03;
+  border-block-start: 1px solid var(--cds-border-subtle-01);
+}
+
+.profile-menu-item {
+  display: block;
+  inline-size: 100%;
+  padding: $spacing-03 $spacing-02;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+  font: inherit;
+  text-align: start;
+
+  &:hover {
+    background: var(--cds-layer-hover-01);
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--cds-focus);
+    outline-offset: -2px;
+  }
+}
+
+// The "You're offline" notice at the top of the page. Carbon notifications cap their width at a
+// size meant for a toast, so it is stretched to the page and given room below, on a phone too.
+.offline-notice {
+  max-inline-size: none;
+  margin-block-end: $spacing-05;
+}
+
+// The "new version is ready" toast (UpdatePrompt.tsx). It floats at the bottom of the screen, above
+// the header and side menu, so it shows on every page and on the sign-in screen.
+.update-toast {
+  position: fixed;
+  inset-block-end: $spacing-05;
+  inset-inline: $spacing-05;
+  z-index: 9100;
+  max-inline-size: 30rem;
+  margin-inline: auto;
+}
+
+// The settings tables scroll sideways on a phone instead of squeezing the email and buttons.
+.table-scroll {
+  overflow-x: auto;
+}
+
+// A lone action button at the far end above a list (Add a person on the People tab).
+.section-actions {
+  display: flex;
+  justify-content: flex-end;
+  margin-block-end: $spacing-05;
+}
+
+// The price tag never shrinks. Carbon tags cut their text with "..." when flex squeezes them, so
+// a price like $0.50 was unreadable on a phone. The title column gives up the room instead.
+.chore-price {
+  flex: 0 0 auto;
+  max-inline-size: none;
+}
+
+// The per-kid shop switches on the Rewards screen. They stack on a phone and sit side by side when
+// there is room, so each kid's name stays readable.
+.shop-switches {
+  display: flex;
+  flex-wrap: wrap;
+  gap: $spacing-05 $spacing-07;
+  margin-block-end: $spacing-05;
+}
+
+// Shown in place of the list when it is empty.
+.chore-empty {
+  margin-block-start: $spacing-05;
+  color: var(--cds-text-secondary);
+}
+
+// Every signed-in page title is an h1 so each page has one (axe rule page-has-heading-one). Carbon
+// draws a bare h1 larger than the h2 these titles used to be, so keep the earlier look.
+.cds--content h1 {
+  @include type-style('productive-heading-05');
+}
+
+// A heading with an action button at the far end (Chores and Add chore).
+.section-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: $spacing-05;
+  margin-block-end: $spacing-05;
+}
+
+// A labelled group of tappable chips (repeat, days, value, kids) in the side panel. The
+// fieldset border and padding are reset so only the label and chips show.
+.chip-group {
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+// The chips themselves, wrapping onto more lines on a narrow phone.
+.chip-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: $spacing-03;
+}
+
+// The icon picker: square buttons that wrap onto as many lines as the panel width needs.
+.icon-grid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: $spacing-02;
+}
+
+// The grid of Cards on every chore, reward and review list. One column on a phone, more columns
+// when the screen is wide enough for each Card to keep at least 18rem.
+.card-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(18rem, 1fr));
+  gap: $spacing-05;
+  margin-block-start: $spacing-05;
+
+  // Cards in a row already stretch to the tallest one. Let the body take the spare height so the
+  // footer buttons line up along the bottom when some cards have extra lines of text.
+  > .cds--card {
+    display: flex;
+    flex-direction: column;
+  }
+
+  > .cds--card > .cds--card__body {
+    flex: 1;
+  }
+}
+
+// The page controls under the kid's Home history (ADR 0018), set apart from the last card.
+.home-pagination {
+  margin-block-start: $spacing-05;
+}
+
+// The tags (value, status) and a quiet line beside them, wrapping on a narrow phone.
+.card-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: $spacing-03;
+}
+
+// A line of text inside a Card body (description, a kid's or parent's note), set off from the tags
+// above it. Card.Body already sets the type size, so this only adds the gap.
+.card-text {
+  margin-block-start: $spacing-03;
+}
+
+// Due date and tries left, quieter than the title.
+.chore-meta {
+  color: var(--cds-text-secondary);
+}
+
+// The parent's note shown next to a "Not approved" tag.
+.chore-note {
+  color: var(--cds-text-primary);
+}
+
+// Parent review duplicate and repeat flags (Home.tsx).
+.duplicate-summary {
+  max-inline-size: none;
+  margin-block-end: $spacing-04;
+}
+
+.review-filter {
+  display: inline-grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  inline-size: fit-content;
+  max-inline-size: 100%;
+  margin-block-start: $spacing-03;
+
+  @include breakpoint-down('md') {
+    inline-size: 100%;
+  }
+}
+
+.card-flagged-duplicate {
+  border-inline-start: $spacing-02 solid var(--cds-support-error);
+}
+
+.card-flagged-repeat {
+  border-inline-start: $spacing-02 solid var(--cds-support-warning);
+}
+
+.duplicate-callout {
+  @include type-style('body-compact-01');
+
+  margin-block-start: $spacing-03;
+  padding: $spacing-02 $spacing-03;
+  border-inline-start: $spacing-01 solid var(--cds-support-warning);
+  background: var(--cds-layer-accent-01);
+  color: var(--cds-text-primary);
+}
+
+.duplicate-callout-strong {
+  border-inline-start-color: var(--cds-support-error);
+}
+
+// Past-day navigator under the kid's heading: the Today button on the left, the date picker on
+// the right. It wraps onto two lines on a narrow phone.
+.day-nav {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: $spacing-05;
+  margin-block: $spacing-05;
+}
+
+// The picker takes the space left beside the Today button, and drops under it only when there is
+// really no room.
+.day-nav-picker {
+  flex: 1 1 9rem;
+  min-inline-size: 0;
+
+  // The class sits on Carbon's own date-picker element, so only its children are targeted.
+  // Carbon fixes the single-date input at 18rem, which overflows the phone row. Repeating the
+  // full Carbon selector chain (plus our class) wins over its equal-specificity rule.
+  /* stylelint-disable selector-class-pattern -- Carbon's own BEM class names, not ours. */
+  &.cds--date-picker--next .cds--date-picker-container--single {
+    inline-size: 100%;
+
+    .cds--date-picker-input__wrapper,
+    .cds--date-picker__input {
+      inline-size: 100%;
+    }
+  }
+
+  // Red mark on calendar days with items waiting for a parent's approval.
+  &.cds--date-picker--next .cds--date-picker__day[data-pending='true'],
+  &.cds--date-picker--next .cds--date-picker__day.has-pending {
+    position: relative;
+
+    &::after {
+      position: absolute;
+      border-radius: 50%;
+      background-color: var(--cds-support-error);
+      block-size: 5px;
+      content: '';
+      inline-size: 5px;
+      inset-block-end: 3px;
+      inset-inline-start: 50%;
+      transform: translateX(-50%);
+    }
+
+    &.selected::after {
+      background-color: var(--cds-text-on-color);
+    }
+  }
+  /* stylelint-enable selector-class-pattern */
+}
+
+// "Viewing as <kid>" strip with the Exit button (KidScreens.tsx). The Exit button stays at the far
+// end on a phone; it is the text that wraps onto a second line when it does not fit.
+// Uses a Carbon layer color so it stands out from the page without a custom color.
+.preview-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: $spacing-05;
+  margin-block-end: $spacing-05;
+  padding: $spacing-03 $spacing-05;
+  background: var(--cds-layer-01);
+
+  // min-inline-size 0 lets the text shrink and wrap instead of pushing the button off the row.
+  > span {
+    flex: 1 1 auto;
+    min-inline-size: 0;
+  }
+
+  // Carbon reserves room for an icon at the end of a button. There is no icon, so drop it.
+  /* stylelint-disable selector-class-pattern -- Carbon's own BEM class name, not ours. */
+  .cds--btn {
+    flex: none;
+    padding-inline-end: $spacing-05;
+  }
+  /* stylelint-enable selector-class-pattern */
+}
+
+// The kid's balance (BigNumber) on top, left-aligned, with the screen switcher under it.
+.kid-bar {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: $spacing-05;
+  margin-block-end: $spacing-05;
+}
+
+.kid-switcher {
+  inline-size: 100%;
+  max-inline-size: 20rem;
+}
+
+.kid-tabs {
+  inline-size: 100%;
+}
+
+.kid-tab-panel {
+  padding-inline: 0;
+  padding-block-start: $spacing-05;
+}
+
+// Left-aligned above the switcher.
+.kid-balance {
+  text-align: start;
+}
+
+// The parent's balance with the Add and Deduct buttons to its right (ADR 0020). Wraps on a very
+// narrow screen, so the buttons drop under the number instead of overflowing.
+.kid-balance-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: $spacing-05;
+}
+
+.kid-balance-actions {
+  display: flex;
+  gap: $spacing-03;
+}
+
+// Space between the error in the money dialog and the first field.
+.adjust-error {
+  margin-block-end: $spacing-05;
+  max-inline-size: none;
+}
+
+// The line at the top of the Send money dialog saying a parent has to approve it.
+.send-intro {
+  margin-block-end: $spacing-05;
+}
+
+// Full-screen Carbon AI Chat overlay opened from the header chat button. Sits above Carbon's
+// Header (z-index 8000) and inherits --cds-* tokens from <Theme className="app-root">.
+.assistant-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 9000;
+  background: var(--cds-background);
+}
+
+.assistant-overlay-loading {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.assistant-chat {
+  display: block;
+  inline-size: 100%;
+  block-size: 100dvh;
+}
+
+.assistant-fallback-card {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: $spacing-05;
+  inline-size: min(28rem, calc(100% - #{$spacing-07}));
+}
+
+.lazy-fallback-card,
+.app-error-card {
+  max-inline-size: 32rem;
+}
+
+.lazy-fallback-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: $spacing-03;
+}
+
+// Parent-only Chat insights page (ADR 0030).
+.insights-page {
+  display: flex;
+  flex-direction: column;
+  gap: $spacing-05;
+  max-inline-size: 64rem;
+}
+
+.insights-subtitle {
+  margin-block-start: -$spacing-03;
+}
+
+.insights-notice {
+  max-inline-size: none;
+}
+
+.insights-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: $spacing-04;
+}
+
+.insights-range-switcher {
+  flex: 1 1 18rem;
+  max-inline-size: 26rem;
+}
+
+.insights-kid-select {
+  flex: 0 1 13rem;
+  min-inline-size: 10rem;
+}
+
+.insights-panel-body {
+  display: flex;
+  flex-direction: column;
+  gap: $spacing-05;
+}
+
+.insights-kpi-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(11rem, 1fr));
+  gap: $spacing-04;
+}
+
+.insights-kpi-tile {
+  display: flex;
+  flex-direction: column;
+  gap: $spacing-02;
+}
+
+.insights-kpi-label {
+  color: var(--cds-text-secondary);
+  font-size: 0.75rem;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+}
+
+.insights-kpi-value {
+  color: var(--cds-text-primary);
+  font-size: 2rem;
+  font-weight: 300;
+  line-height: 1.15;
+}
+
+.insights-kpi-sub {
+  color: var(--cds-text-secondary);
+  font-size: 0.75rem;
+}
+
+.insights-kid-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(15rem, 1fr));
+  gap: $spacing-04;
+}
+
+.insights-kid-card {
+  display: flex;
+  align-items: center;
+  gap: $spacing-04;
+  padding: $spacing-04;
+  border: 1px solid var(--cds-border-subtle-01);
+  background: var(--cds-layer-01);
+  color: inherit;
+  cursor: pointer;
+  font: inherit;
+  text-align: start;
+
+  &:hover {
+    background: var(--cds-layer-hover-01);
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--cds-focus);
+    outline-offset: -2px;
+  }
+}
+
+.insights-kid-card-selected {
+  border-color: var(--cds-border-interactive);
+  box-shadow: inset 3px 0 0 var(--cds-border-interactive);
+}
+
+.insights-kid-card-body {
+  display: flex;
+  flex-direction: column;
+  gap: $spacing-01;
+  min-inline-size: 0;
+}
+
+.insights-kid-card-name {
+  color: var(--cds-text-primary);
+  font-weight: 600;
+}
+
+.insights-empty-tile {
+  display: flex;
+  flex-direction: column;
+  gap: $spacing-03;
+}
+
+.insights-charts-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(19rem, 1fr));
+  gap: $spacing-04;
+}
+
+.insights-chart-tile {
+  display: flex;
+  flex-direction: column;
+  gap: $spacing-03;
+  min-inline-size: 0;
+}
+
+.insights-chart-wide {
+  grid-column: 1 / -1;
+}
+
+.insights-tile-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: $spacing-02 $spacing-04;
+
+  h2 {
+    margin: 0;
+    font-size: 1rem;
+    font-weight: 600;
+  }
+}
+
+.insights-chart {
+  inline-size: 100%;
+  min-inline-size: 0;
+}
+
+.insights-split-charts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr));
+  gap: $spacing-05;
+  align-items: start;
+}
+
+.insights-subhead {
+  margin: 0 0 $spacing-02;
+  color: var(--cds-text-secondary);
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+
+.insights-digest-tile {
+  display: flex;
+  flex-direction: column;
+  gap: $spacing-04;
+}
+
+.insights-digest-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: $spacing-04;
+
+  h2 {
+    margin: 0 0 $spacing-01;
+    font-size: 1rem;
+    font-weight: 600;
+  }
+}
+
+.insights-digest-body {
+  display: flex;
+  flex-direction: column;
+  gap: $spacing-03;
+}
+
+.insights-digest-heading {
+  margin: $spacing-02 0 0;
+  font-size: 0.9375rem;
+  font-weight: 600;
+}
+
+.insights-digest-paragraph {
+  margin: 0;
+  line-height: 1.5;
+}
+
+.insights-digest-list {
+  margin: 0;
+  padding-inline-start: $spacing-06;
+  line-height: 1.5;
+
+  li + li {
+    margin-block-start: $spacing-02;
+  }
+}
+
+.insights-log-section {
+  display: flex;
+  flex-direction: column;
+  gap: $spacing-04;
+}
+
+.insights-log-head {
+  display: flex;
+  flex-direction: column;
+  gap: $spacing-03;
+
+  h2 {
+    margin: 0;
+    font-size: 1.125rem;
+    font-weight: 600;
+  }
+}
+
+.insights-topic-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: $spacing-02;
+}
+
+.insights-topic-chip {
+  padding: $spacing-02 $spacing-04;
+  border: 1px solid var(--cds-border-strong-01);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--cds-text-primary);
+  cursor: pointer;
+  font: inherit;
+  font-size: 0.75rem;
+
+  &:hover {
+    background: var(--cds-layer-hover-01);
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--cds-focus);
+    outline-offset: 2px;
+  }
+}
+
+.insights-topic-chip-active {
+  border-color: var(--cds-border-interactive);
+  background: var(--cds-background-selected);
+  font-weight: 600;
+}
+
+.insights-log-list {
+  display: flex;
+  flex-direction: column;
+  gap: $spacing-03;
+}
+
+.insights-log-card {
+  display: flex;
+  flex-direction: column;
+  gap: $spacing-03;
+}
+
+.insights-log-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: $spacing-02 $spacing-03;
+}
+
+.insights-log-kid {
+  font-weight: 600;
+}
+
+.insights-log-prompt {
+  margin: 0;
+  font-size: 0.9375rem;
+  line-height: 1.45;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.insights-log-actions {
+  display: flex;
+  align-items: center;
+}
+
+.insights-log-reply {
+  display: flex;
+  flex-direction: column;
+  gap: $spacing-02;
+  padding-block-start: $spacing-03;
+  border-block-start: 1px solid var(--cds-border-subtle-01);
+}
+
+.insights-log-reply-label {
+  margin: 0;
+  color: var(--cds-text-secondary);
+  font-size: 0.75rem;
+  font-weight: 600;
+  text-transform: uppercase;
+}
+
+.insights-log-reply-text {
+  margin: 0;
+  font-size: 0.875rem;
+  line-height: 1.5;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.insights-footer {
+  display: flex;
+  justify-content: flex-end;
+  padding-block-start: $spacing-03;
+}
+
+// Higher specificity than Carbon's `.cds--tab-content` so contained tab panels stay transparent
+// and only explicit tiles (such as the top KPI summary cards) carry the layer-01 fill.
+.insights-page .cds--tab-content.insights-tab-panel {
+  padding-inline: 0;
+  background: transparent;
+}
+
+.back-button {
+  display: inline-flex;
+  align-items: center;
+  gap: $spacing-02;
+}
+
+.insights-back-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: $spacing-03;
+
+  h1 {
+    margin: 0;
+  }
+}
+
+.insights-motivation-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr));
+  gap: $spacing-04;
+}
+
+.insights-metric-switcher {
+  inline-size: auto;
+  min-inline-size: 9.5rem;
+}
+
+.modal-chip-group {
+  margin-block-end: $spacing-05;
+}
+
+// Parent History & ledger screen (ParentHistory.tsx).
+.history-page {
+  display: flex;
+  flex-direction: column;
+  gap: $spacing-05;
+}
+
+.history-filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: $spacing-04;
+}
+
+.history-filter-selects {
+  display: flex;
+  flex-wrap: wrap;
+  gap: $spacing-03;
+}
+
+.history-select {
+  min-inline-size: 9.5rem;
+}
+
+.history-search {
+  flex: 1 1 16rem;
+  min-inline-size: 0;
+}
+
+.history-tab-panel {
+  padding: $spacing-05 0 0;
+}
+
+.history-summary-grid {
+  margin-block-end: $spacing-05;
+}
+
+.history-meta-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: $spacing-03;
+}
+
+.history-card-person {
+  display: flex;
+  align-items: center;
+  gap: $spacing-03;
+  margin-block-end: $spacing-04;
+}
+
+.history-card-person-text {
+  display: flex;
+  flex-direction: column;
+  gap: $spacing-01;
+  min-inline-size: 0;
+}
+
+.history-card-person-name {
+  @include font-weight('semibold');
+}
+
+// Kid Investments / Time Vault CDs (ADR 0034).
+.kid-balance-group {
+  display: flex;
+  flex-direction: column;
+  gap: $spacing-01;
+}
+
+.kid-investing-sub {
+  color: var(--cds-text-secondary);
+  font-size: 0.875rem;
+}
+
+.invest-section {
+  display: flex;
+  flex-direction: column;
+  gap: $spacing-05;
+}
+
+.invest-summary-strip {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr));
+  gap: $spacing-04;
+}
+
+.invest-stat-tile {
+  display: flex;
+  flex-direction: column;
+  gap: $spacing-02;
+}
+
+.invest-stat-label {
+  color: var(--cds-text-secondary);
+  font-size: 0.75rem;
+  font-weight: 600;
+  text-transform: uppercase;
+}
+
+.invest-stat-value {
+  font-size: 1.5rem;
+  font-weight: 600;
+  line-height: 1.2;
+}
+
+.invest-stat-sub {
+  color: var(--cds-text-secondary);
+  font-size: 0.8125rem;
+}
+
+.invest-help-row {
+  display: flex;
+  align-items: center;
+}
+
+.invest-redeemed-banner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: $spacing-04;
+  border-inline-start: 4px solid var(--cds-support-success);
+}
+
+.invest-redeemed-copy {
+  display: flex;
+  flex: 1 1 16rem;
+  flex-direction: column;
+  gap: $spacing-02;
+  font-size: 0.875rem;
+  line-height: 1.45;
+}
+
+.invest-redeemed-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: $spacing-03;
+}
+
+.invest-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: $spacing-04;
+  padding: $spacing-06;
+
+  h2 {
+    margin: 0;
+    font-size: 1.125rem;
+    font-weight: 600;
+  }
+
+  p {
+    margin: 0;
+    color: var(--cds-text-secondary);
+    max-inline-size: 40rem;
+    line-height: 1.5;
+  }
+}
+
+.invest-card-ready {
+  outline: 2px solid var(--cds-support-success);
+}
+
+.invest-featured-card {
+  border-inline-start: 4px solid var(--cds-interactive);
+}
+
+.invest-card-amounts {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: $spacing-04;
+  margin-block: $spacing-04;
+  padding: $spacing-03 $spacing-04;
+  background: var(--cds-layer-accent-01);
+
+  > div {
+    display: flex;
+    flex-direction: column;
+    gap: $spacing-01;
+  }
+
+  strong {
+    font-size: 1.125rem;
+  }
+}
+
+.invest-amount-label {
+  color: var(--cds-text-secondary);
+  font-size: 0.75rem;
+}
+
+.invest-progress {
+  margin-block-start: $spacing-03;
+}
+
+.invest-modal-body {
+  display: flex;
+  flex-direction: column;
+  gap: $spacing-05;
+}
+
+.invest-preset-group {
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.invest-preset-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: $spacing-03;
+  margin-block-start: $spacing-02;
+
+  .cds--btn {
+    justify-content: center;
+    inline-size: 100%;
+    max-inline-size: none;
+    padding-inline: $spacing-03;
+  }
+}
+
+.invest-preview-box {
+  display: flex;
+  flex-direction: column;
+  gap: $spacing-03;
+  padding: $spacing-04;
+  border: 1px solid var(--cds-border-subtle-01);
+  background: var(--cds-layer-accent-01);
+}
+
+.invest-preview-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: $spacing-03;
+  font-size: 0.875rem;
+}
+
+.invest-preview-total {
+  padding-block-start: $spacing-03;
+  border-block-start: 1px solid var(--cds-border-subtle-01);
+  font-size: 1rem;
+}
+
+.invest-preview-date {
+  color: var(--cds-text-secondary);
+}
+
+.invest-cancel-modal {
+  display: flex;
+  flex-direction: column;
+  gap: $spacing-04;
+
+  p {
+    margin: 0;
+    line-height: 1.5;
+  }
+}
+
+.invest-cancel-loss {
+  color: var(--cds-text-error);
+}
+
+.invest-insight-list {
+  display: flex;
+  flex-direction: column;
+  gap: $spacing-03;
+}
+
+.invest-insight-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: $spacing-03;
+  padding-block-end: $spacing-03;
+  border-block-end: 1px solid var(--cds-border-subtle-01);
+
+  &:last-child {
+    padding-block-end: 0;
+    border-block-end: 0;
+  }
+}
+
+.invest-insight-main {
+  display: flex;
+  align-items: center;
+  gap: $spacing-03;
+  min-inline-size: 0;
+}
+
+.invest-insight-copy {
+  display: flex;
+  flex-direction: column;
+  gap: $spacing-01;
+  min-inline-size: 0;
+}
+
+.invest-insight-title {
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+
+.invest-insight-tags {
+  display: flex;
+  align-items: center;
+  gap: $spacing-02;
+}
+
+.invest-switcher {
+  max-inline-size: 24rem;
+}
+
+.savings-actions-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: $spacing-03;
+}
+
+.savings-claim-banner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: $spacing-04;
+  border-inline-start: 4px solid var(--cds-support-success);
+}
+
+.savings-interest-tile,
+.savings-activity-tile {
+  display: flex;
+  flex-direction: column;
+  gap: $spacing-04;
+}
+
+.savings-interest-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: $spacing-03;
+
+  h2 {
+    margin: 0;
+    font-size: 1rem;
+    font-weight: 600;
+  }
+}
+
+.savings-interest-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr));
+  gap: $spacing-04;
+  padding: $spacing-03 $spacing-04;
+  background: var(--cds-layer-accent-01);
+
+  > div {
+    display: flex;
+    flex-direction: column;
+    gap: $spacing-01;
+  }
+
+  strong {
+    font-size: 1.125rem;
+  }
+}
+
+.savings-preset-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: $spacing-03;
+  margin-block-start: $spacing-02;
+
+  .cds--btn {
+    justify-content: center;
+    inline-size: 100%;
+    max-inline-size: none;
+    padding-inline: $spacing-03;
+  }
+}
+
+.growth-modal-body {
+  gap: $spacing-04;
+}
+
+.growth-preset-grid {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: $spacing-02;
+  margin-block-start: $spacing-02;
+
+  .cds--btn {
+    justify-content: center;
+    inline-size: 100%;
+    min-inline-size: 0;
+    max-inline-size: none;
+    padding-inline: $spacing-02;
+  }
+}
+
+.growth-controls-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: $spacing-04;
+}
+
+.growth-timeframe-field {
+  display: flex;
+  flex: 1 1 15rem;
+  flex-direction: column;
+  gap: $spacing-02;
+  min-inline-size: 0;
+}
+
+.growth-toggle-field {
+  flex: 0 0 auto;
+}
+
+.growth-legend {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: $spacing-05;
+  color: var(--cds-text-secondary);
+  font-size: 0.75rem;
+}
+
+.growth-legend-item {
+  display: inline-flex;
+  align-items: center;
+  gap: $spacing-02;
+}
+
+.growth-swatch {
+  display: inline-block;
+  inline-size: 0.75rem;
+  block-size: 0.75rem;
+  border-radius: 2px;
+}
+
+.growth-swatch-principal {
+  background: var(--cds-border-strong-01);
+}
+
+.growth-swatch-earned {
+  background: var(--cds-support-success);
+}
+
+.growth-list {
+  display: flex;
+  flex-direction: column;
+  gap: $spacing-03;
+}
+
+.growth-row {
+  display: flex;
+  flex-direction: column;
+  gap: $spacing-02;
+  padding: $spacing-03 $spacing-04;
+  border: 1px solid var(--cds-border-subtle-01);
+  background: var(--cds-layer-accent-01);
+}
+
+.growth-row-locked {
+  opacity: 0.85;
+}
+
+.growth-row-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: $spacing-02 $spacing-04;
+}
+
+.growth-row-title-group {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-inline-size: 0;
+}
+
+.growth-row-title {
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+
+.growth-row-meta {
+  color: var(--cds-text-secondary);
+  font-size: 0.75rem;
+}
+
+.growth-row-figures {
+  display: flex;
+  align-items: center;
+  gap: $spacing-02;
+}
+
+.growth-row-ending {
+  font-size: 1rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.growth-bar-track {
+  display: flex;
+  overflow: hidden;
+  inline-size: 100%;
+  block-size: 0.5rem;
+  border-radius: 2px;
+  background: var(--cds-layer-02);
+}
+
+.growth-bar-principal {
+  flex: 0 0 auto;
+  block-size: 100%;
+  background: var(--cds-border-strong-01);
+  transition: width 160ms ease;
+}
+
+.growth-bar-earned {
+  flex: 0 0 auto;
+  block-size: 100%;
+  background: var(--cds-support-success);
+  transition: width 160ms ease;
+}
+
+.growth-bar-savings {
+  background: var(--cds-interactive);
+}
+
+.growth-summary-box {
+  p {
+    margin: 0;
+    line-height: 1.45;
+  }
+}
+
+.growth-summary-copy {
+  font-size: 0.875rem;
+}
+
+@media (width <= 30rem) {
+  .growth-preset-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+// --- Weekly habit goals, per-chore achievement badges, and countdown challenges (ADR 0036) ---
+
+.habit-goal-box {
+  padding: $spacing-04;
+  border: 1px solid var(--cds-border-subtle-01);
+  background: var(--cds-layer-02);
+}
+
+.habit-goal-fields {
+  margin-block-start: $spacing-04;
+}
+
+.sub-switcher-row {
+  margin-block-end: $spacing-05;
+  max-inline-size: 28rem;
+}
+
+.badge-tier-editor {
+  padding: $spacing-04;
+  border: 1px solid var(--cds-border-subtle-01);
+  background: var(--cds-layer-02);
+}
+
+.badge-tier-editor-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-block-end: $spacing-03;
+}
+
+.badge-tier-label-row {
+  display: flex;
+  align-items: center;
+  gap: $spacing-03;
+}
+
+.badge-tier-label {
+  @include type-style('heading-compact-01');
+}
+
+.badge-art-frame {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  transition:
+    filter 180ms ease,
+    opacity 180ms ease,
+    transform 180ms ease;
+}
+
+.badge-art-sm {
+  inline-size: $spacing-09;
+  block-size: $spacing-09;
+}
+
+.badge-art-md {
+  inline-size: $spacing-10;
+  block-size: $spacing-10;
+}
+
+.badge-art-lg {
+  inline-size: $spacing-12;
+  block-size: $spacing-12;
+}
+
+.badge-art-showcase {
+  inline-size: 100%;
+  max-inline-size: 11rem;
+  aspect-ratio: 1;
+}
+
+.badge-art-img {
+  display: block;
+  inline-size: 100%;
+  block-size: 100%;
+  object-fit: contain;
+}
+
+.badge-art-locked {
+  filter: grayscale(0.8) contrast(0.92);
+  opacity: 0.65;
+}
+
+.badge-art-claimable {
+  filter: drop-shadow(0 0 $spacing-02 var(--cds-support-success));
+}
+
+.badge-art-earned {
+  filter: none;
+  opacity: 1;
+}
+
+.badge-art-picker-groups {
+  display: flex;
+  flex-direction: column;
+  gap: $spacing-04;
+  margin-block-start: $spacing-02;
+}
+
+.badge-art-picker-group {
+  display: flex;
+  flex-direction: column;
+  gap: $spacing-02;
+}
+
+.badge-art-picker-heading {
+  @include type-style('label-01');
+
+  color: var(--cds-text-secondary);
+}
+
+.badge-art-picker-grid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: $spacing-02;
+}
+
+.badge-art-picker-btn {
+  padding: $spacing-02;
+}
+
+.badge-art-picker-thumb {
+  display: block;
+  inline-size: $spacing-07;
+  block-size: $spacing-07;
+  object-fit: contain;
+}
+
+.badge-group-block {
+  display: flex;
+  flex-direction: column;
+  gap: $spacing-04;
+  margin-block-start: $spacing-03;
+}
+
+.badge-group-title {
+  @include type-style('heading-02');
+
+  margin: 0;
+  color: var(--cds-text-primary);
+}
+
+.empty-callout {
+  display: flex;
+  align-items: flex-start;
+  gap: $spacing-04;
+  padding: $spacing-05;
+  background: var(--cds-layer-01);
+  color: var(--cds-text-secondary);
+
+  svg {
+    flex-shrink: 0;
+  }
+}
+
+.card-desc {
+  @include type-style('body-compact-01');
+
+  margin: 0 0 $spacing-03;
+  color: var(--cds-text-secondary);
+}
+
+.home-engagement-stack {
+  display: flex;
+  flex-direction: column;
+  gap: $spacing-05;
+  margin-block-end: $spacing-06;
+}
+
+.claim-ready-tile {
+  border-inline-start: $spacing-02 solid var(--cds-support-success);
+}
+
+.claim-ready-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: $spacing-03;
+  margin-block-end: $spacing-04;
+}
+
+.claim-ready-title-row {
+  display: flex;
+  align-items: center;
+  gap: $spacing-03;
+
+  h2 {
+    @include type-style('heading-02');
+
+    margin: 0;
+  }
+}
+
+.claim-ready-list {
+  display: flex;
+  flex-direction: column;
+  gap: $spacing-03;
+}
+
+.claim-ready-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: $spacing-04;
+  padding: $spacing-03 $spacing-04;
+  background: var(--cds-layer-02);
+}
+
+.claim-ready-info {
+  display: flex;
+  align-items: center;
+  gap: $spacing-03;
+}
+
+.claim-ready-name {
+  @include type-style('heading-compact-01');
+}
+
+.claim-ready-sub {
+  @include type-style('label-01');
+
+  color: var(--cds-text-secondary);
+}
+
+.countdown-challenge-tile {
+  display: flex;
+  flex-direction: column;
+  gap: $spacing-04;
+  border: 1px solid var(--cds-border-subtle-01);
+  border-inline-start: $spacing-02 solid var(--cds-interactive);
+  background: var(--cds-layer-01);
+}
+
+.countdown-challenge-split {
+  display: flex;
+  flex-direction: column;
+  padding: 0;
+  gap: 0;
+
+  .badge-showcase-media {
+    border-inline-end: 0;
+    border-block-end: 1px solid var(--cds-border-subtle-01);
+  }
+}
+
+.countdown-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: $spacing-03;
+}
+
+.countdown-title-group {
+  display: flex;
+  align-items: flex-start;
+  gap: $spacing-03;
+}
+
+.countdown-title {
+  @include type-style('heading-02');
+
+  margin: 0;
+}
+
+.countdown-desc {
+  @include type-style('body-compact-01');
+
+  margin: $spacing-01 0 0;
+  color: var(--cds-text-secondary);
+}
+
+.countdown-tags {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: $spacing-02;
+}
+
+.habits-strip-block {
+  display: flex;
+  flex-direction: column;
+  gap: $spacing-03;
+}
+
+.habits-strip-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: $spacing-03;
+}
+
+.habits-strip-title {
+  @include type-style('heading-02');
+
+  display: flex;
+  align-items: center;
+  gap: $spacing-02;
+  margin: 0;
+}
+
+.habits-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 21rem), 1fr));
+  gap: $spacing-04;
+}
+
+.streak-card {
+  display: grid;
+  grid-template-columns: 6.5rem 1fr;
+  align-items: stretch;
+  padding: 0;
+  border: 1px solid var(--cds-border-subtle-01);
+  background: var(--cds-layer-01);
+  overflow: hidden;
+
+  @include breakpoint-down('sm') {
+    grid-template-columns: 5.5rem 1fr;
+  }
+}
+
+.streak-card-hit {
+  border-inline-start: $spacing-02 solid var(--cds-support-success);
+}
+
+.streak-card-stage-3 {
+  border-inline-start: $spacing-02 solid var(--cds-interactive);
+}
+
+.streak-card-media {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: $spacing-02;
+  padding: $spacing-04 $spacing-03;
+  border-inline-end: 1px solid var(--cds-border-subtle-01);
+  background: var(--cds-layer-02);
+}
+
+.streak-ring-wrap {
+  position: relative;
+  display: grid;
+  place-items: center;
+  inline-size: 4.75rem;
+  block-size: 4.75rem;
+
+  @include breakpoint-down('sm') {
+    inline-size: 4.25rem;
+    block-size: 4.25rem;
+  }
+}
+
+.streak-ring-svg {
+  position: absolute;
+  inset: 0;
+  inline-size: 100%;
+  block-size: 100%;
+  transform: rotate(-90deg);
+}
+
+.streak-ring-track {
+  fill: none;
+  stroke: var(--cds-border-subtle-01);
+  stroke-width: 5;
+}
+
+.streak-ring-fill {
+  fill: none;
+  stroke-width: 5.5;
+  stroke-linecap: round;
+  transition: stroke-dashoffset 280ms ease;
+}
+
+.streak-ring-fill-stage-0 {
+  stroke: var(--cds-border-strong-01);
+}
+
+.streak-ring-fill-stage-1 {
+  stroke: var(--cds-support-warning);
+}
+
+.streak-ring-fill-stage-2 {
+  stroke: var(--cds-support-success);
+}
+
+.streak-ring-fill-stage-3 {
+  stroke: var(--cds-interactive);
+}
+
+.streak-emblem-img {
+  position: relative;
+  display: block;
+  inline-size: 76%;
+  block-size: 76%;
+  object-fit: contain;
+}
+
+.streak-card-stage-2 .streak-emblem-img {
+  filter: drop-shadow(
+    0 0 $spacing-02 color-mix(in srgb, var(--cds-support-success) 55%, transparent)
+  );
+}
+
+.streak-card-stage-3 .streak-emblem-img {
+  filter: drop-shadow(0 0 $spacing-02 color-mix(in srgb, var(--cds-interactive) 65%, transparent));
+}
+
+.streak-week-pill {
+  @include type-style('label-01');
+
+  display: inline-flex;
+  align-items: center;
+  gap: $spacing-01;
+  padding: $spacing-01 $spacing-02;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--cds-support-warning) 18%, var(--cds-layer-01));
+  color: var(--cds-text-primary);
+  font-weight: font-weight('semibold');
+  white-space: nowrap;
+}
+
+.streak-card-stage-3 .streak-week-pill {
+  background: color-mix(in srgb, var(--cds-interactive) 22%, var(--cds-layer-01));
+}
+
+.streak-card-body {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: $spacing-03;
+  padding: $spacing-04;
+  min-inline-size: 0;
+
+  @include breakpoint-down('sm') {
+    padding: $spacing-03;
+  }
+}
+
+.streak-card-top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: $spacing-02;
+}
+
+.streak-card-name {
+  @include type-style('heading-compact-01');
+
+  display: flex;
+  align-items: center;
+  gap: $spacing-02;
+  min-inline-size: 0;
+}
+
+.streak-card-status {
+  @include type-style('label-01');
+
+  margin: 0;
+  color: var(--cds-text-secondary);
+}
+
+.habit-week-dots {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: $spacing-01;
+  max-inline-size: 16rem;
+}
+
+.habit-month-dots {
+  display: flex;
+  flex-wrap: nowrap;
+  gap: $spacing-03;
+  max-inline-size: 16rem;
+}
+
+.streak-day-slot {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: $spacing-01;
+}
+
+.streak-day-circle {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  inline-size: $spacing-06;
+  block-size: $spacing-06;
+  border-radius: 50%;
+  border: 1px solid var(--cds-border-subtle-01);
+  background: var(--cds-layer-02);
+  color: var(--cds-text-secondary);
+}
+
+.streak-day-circle-done {
+  border-color: var(--cds-support-success);
+  background: var(--cds-support-success);
+  color: var(--cds-text-on-color);
+}
+
+.streak-day-circle-today {
+  border: 2px solid var(--cds-interactive);
+  background: color-mix(in srgb, var(--cds-interactive) 14%, var(--cds-layer-02));
+}
+
+.streak-today-pip {
+  inline-size: $spacing-02;
+  block-size: $spacing-02;
+  border-radius: 50%;
+  background: var(--cds-interactive);
+}
+
+.streak-day-letter {
+  @include type-style('label-01');
+
+  color: var(--cds-text-secondary);
+  line-height: 1;
+}
+
+.streak-day-letter-active {
+  color: var(--cds-text-primary);
+  font-weight: font-weight('semibold');
+}
+
+.streak-card-footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: $spacing-02;
+}
+
+.streak-prize-pill {
+  @include type-style('label-01');
+
+  display: inline-flex;
+  align-items: center;
+  gap: $spacing-02;
+  padding: $spacing-01 $spacing-03;
+  border: 1px solid color-mix(in srgb, var(--cds-support-warning) 45%, var(--cds-border-subtle-01));
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--cds-support-warning) 14%, var(--cds-layer-02));
+  color: var(--cds-text-primary);
+  font-weight: font-weight('semibold');
+}
+
+.streak-prize-pill-unlocked {
+  border-color: var(--cds-support-success);
+  background: color-mix(in srgb, var(--cds-support-success) 18%, var(--cds-layer-02));
+  color: var(--cds-text-primary);
+}
+
+.streak-best-meta {
+  @include type-style('label-01');
+
+  color: var(--cds-text-secondary);
+}
+
+.streak-card-compact {
+  grid-template-columns: 5.5rem 1fr;
+  background: var(--cds-layer-02);
+
+  .streak-card-media {
+    background: var(--cds-layer-03);
+  }
+
+  .streak-ring-wrap {
+    inline-size: 4rem;
+    block-size: 4rem;
+  }
+
+  .streak-card-body {
+    padding: $spacing-03;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .streak-ring-fill {
+    transition: none;
+  }
+}
+
+.achievements-tab {
+  padding-block-start: $spacing-04;
+}
+
+.badge-trophy-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 24rem), 1fr));
+  gap: $spacing-05;
+  margin-block-start: $spacing-03;
+}
+
+.badge-trophy-card,
+.badge-admin-card {
+  display: grid;
+  grid-template-columns: minmax(8rem, 48%) 1fr;
+  align-items: stretch;
+  padding: 0;
+  border: 1px solid var(--cds-border-subtle-01);
+  background: var(--cds-layer-01);
+
+  @include breakpoint-down('md') {
+    grid-template-columns: minmax(7.5rem, 45%) 1fr;
+  }
+}
+
+.badge-admin-card-stacked {
+  display: flex;
+  flex-direction: column;
+
+  .badge-showcase-media {
+    border-inline-end: 0;
+    border-block-end: 1px solid var(--cds-border-subtle-01);
+  }
+}
+
+.badge-showcase-media {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: $spacing-05;
+  border-inline-end: 1px solid var(--cds-border-subtle-01);
+  background: var(--cds-layer-02);
+
+  @include breakpoint-down('md') {
+    padding: $spacing-04;
+  }
+}
+
+.badge-showcase-body {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: $spacing-04;
+  padding: $spacing-05;
+  min-inline-size: 0;
+
+  @include breakpoint-down('md') {
+    padding: $spacing-04;
+  }
+}
+
+.badge-admin-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: $spacing-02;
+}
+
+.badge-trophy-card-earned {
+  border-inline-start: $spacing-02 solid var(--cds-support-success);
+}
+
+.badge-trophy-heading {
+  display: flex;
+  flex-direction: column;
+  gap: $spacing-02;
+  min-inline-size: 0;
+}
+
+.badge-trophy-name {
+  @include type-style('heading-02');
+
+  margin: 0;
+}
+
+.parent-kid-achievements-card {
+  display: flex;
+  flex-direction: column;
+  gap: $spacing-05;
+}
+
+.parent-kid-ach-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: $spacing-04;
+}
+
+.parent-kid-ach-who {
+  display: flex;
+  align-items: center;
+  gap: $spacing-04;
+}
+
+.parent-kid-ach-name {
+  @include type-style('heading-03');
+
+  margin: 0;
+}
+
+.parent-ach-subsection {
+  display: flex;
+  flex-direction: column;
+  gap: $spacing-03;
+}
+
+.parent-ach-subhead {
+  @include type-style('heading-compact-01');
+
+  margin: 0;
+  color: var(--cds-text-secondary);
+}
+
+.parent-habit-mini {
+  display: flex;
+  flex-direction: column;
+  gap: $spacing-02;
+  padding: $spacing-04;
+  background: var(--cds-layer-02);
+}
+
+// High-amount confirmation guard on Kid Bonus Requests (#29).
+.bonus-large-guard {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: $spacing-03;
+}
+
+// Auto-save action button spacing inside the Savings tile (#28).
+.savings-autosave-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: $spacing-03;
+  margin-block-start: $spacing-03;
+}
+
+// Parent Home batch review bar and multi-select checkbox alignment (#27).
+.review-batch-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: $spacing-03;
+  margin-block-end: $spacing-04;
+}
+
+.review-batch-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: $spacing-03;
+}
+
+.home-card-header-row {
+  display: flex;
+  align-items: flex-start;
+  gap: $spacing-03;
+}
+
+.home-card-select {
+  flex: none;
+  padding-block-start: $spacing-01;
+}
+
+// Tiered chore sizes and require-note toggle inside ChorePanel (#31).
+.chore-tier-presets {
+  display: flex;
+  flex-wrap: wrap;
+  gap: $spacing-02;
+}
+
+.chore-tier-row {
+  display: flex;
+  align-items: flex-end;
+  gap: $spacing-03;
+}
+
+.chore-tier-label {
+  flex: 1 1 0;
+  min-inline-size: 0;
+}
+
+.chore-tier-value {
+  flex: 0 1 7rem;
+  min-inline-size: 0;
+}
+
+.chore-tier-remove {
+  flex: none;
+}
+
+.chore-toggle-hint {
+  @include type-style('helper-text-01');
+
+  margin-block: $spacing-02 0;
+  color: var(--cds-text-secondary);
+}

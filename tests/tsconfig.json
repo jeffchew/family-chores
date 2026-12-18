@@ -1,0 +1,32 @@
+// TypeScript settings for tests and the Vitest config. Type checking only (noEmit).
+// Separate from tsconfig.worker.json because tests also need the `cloudflare:test` types
+// and must never be included in the Worker bundle.
+{
+  "compilerOptions": {
+    "target": "ES2022",
+    "lib": ["ES2022"],
+    "module": "ESNext",
+    "moduleResolution": "bundler",
+    "strict": true,
+    "noUncheckedIndexedAccess": true,
+    "noEmit": true,
+    "skipLibCheck": true,
+    "isolatedModules": true,
+    // Worker runtime types (from `wrangler types`) plus `cloudflare:test` and `cloudflare:workers`.
+    "types": ["../worker-configuration.d.ts", "@cloudflare/vitest-plugin/types"]
+  },
+  // Browser-type-free pure web modules included here so tests can exercise them directly.
+  "include": [
+    "./**/*.ts",
+    "../vitest.config.ts",
+    "../worker-configuration.d.ts",
+    "../src/worker",
+    "../src/web/duplicateChores.ts",
+    "../src/web/format.ts",
+    "../src/web/growthComparison.ts",
+    "../src/web/investments.ts",
+    "../src/web/savings.ts",
+    "../src/web/offlineQueue.ts",
+    "../src/web/offlineReads.ts"
+  ]
+}

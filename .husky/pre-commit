@@ -1,0 +1,18 @@
+# Runs before every commit (ADR 0006). Permanent.
+# 1. lint-staged formats and fixes only the staged files (rules are in package.json).
+npx lint-staged
+# 2. Scan staged changes for secrets. gitleaks is optional locally; CI always runs it.
+if command -v gitleaks >/dev/null 2>&1; then
+  GITLEAKS_BIN=gitleaks
+elif [ -x /opt/homebrew/bin/gitleaks ]; then
+  # GUI git clients (e.g. WebStorm) often omit Homebrew from PATH on Apple Silicon.
+  GITLEAKS_BIN=/opt/homebrew/bin/gitleaks
+else
+  GITLEAKS_BIN=""
+fi
+
+if [ -n "$GITLEAKS_BIN" ]; then
+  "$GITLEAKS_BIN" protect --staged --redact --verbose
+else
+  echo "warning: gitleaks not installed (brew install gitleaks), skipping staged-secrets scan (CI still runs it)"
+fi

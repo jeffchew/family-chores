@@ -1,0 +1,2 @@
+# Rejects commit messages that break the Conventional Commits rules (commitlint.config.js).
+npx --no -- commitlint --edit "$1"

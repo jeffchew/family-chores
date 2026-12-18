@@ -1,0 +1,6 @@
+// Root TypeScript config. Only points at the two real configs: one for the browser code and
+// one for the Worker, because they run in different runtimes with different globals.
+{
+  "files": [],
+  "references": [{ "path": "./tsconfig.web.json" }, { "path": "./tsconfig.worker.json" }]
+}

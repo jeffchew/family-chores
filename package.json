@@ -1,0 +1,93 @@
+{
+  "name": "family-chores",
+  "version": "0.0.0",
+  "description": "Household chores and rewards PWA",
+  "license": "AGPL-3.0-only",
+  "scripts": {
+    "prepare": "husky",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "check": "npm run typecheck && npm run lint && npm run format:check && npm run check:migrations && npm run check:docs && npm test",
+    "test": "vitest run",
+    "test:e2e": "npm run build && playwright test",
+    "screenshots": "npm run build && playwright test --config playwright.screenshots.config.ts",
+    "check:migrations": "node scripts/check-migrations.js",
+    "check:docs": "node scripts/check-docs.js",
+    "lint:md": "markdownlint-cli2 \"**/*.md\" \"#**/node_modules\"",
+    "lint:styles": "stylelint \"src/**/*.scss\" --allow-empty-input",
+    "lint:js": "eslint .",
+    "dev": "vite",
+    "build": "node scripts/build.js",
+    "typecheck": "tsc -p tsconfig.web.json && tsc -p tsconfig.worker.json && tsc -p tests/tsconfig.json && tsc -p e2e/tsconfig.json",
+    "types": "wrangler types",
+    "lint": "npm run lint:js && npm run lint:styles && npm run lint:md",
+    "deploy": "node scripts/deploy.js",
+    "backup": "node scripts/backup-db.js",
+    "diagnostics": "node scripts/diagnostics-snapshot.js",
+    "usage": "node scripts/check-usage.js",
+    "seed:local": "node scripts/seed-local.js",
+    "bootstrap:parent": "node scripts/bootstrap-parent.js",
+    "android:configure": "node scripts/configure-android.js"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/jeffchew/family-chores.git"
+  },
+  "type": "module",
+  "packageManager": "npm@11.16.0",
+  "private": true,
+  "engines": {
+    "node": ">=24.18.0 <25"
+  },
+  "devDependencies": {
+    "@axe-core/playwright": "4.14.1",
+    "@cloudflare/vite-plugin": "1.72.0",
+    "@cloudflare/vitest-plugin": "1.10.3",
+    "@commitlint/cli": "21.2.4",
+    "@commitlint/config-conventional": "21.2.4",
+    "@eslint/js": "9.39.5",
+    "@ibm/plex": "6.4.1",
+    "@playwright/test": "1.65.2",
+    "@types/node": "24.19.4",
+    "@types/react": "19.3.0",
+    "@types/react-dom": "19.3.0",
+    "@vitejs/plugin-react": "6.3.0",
+    "eslint": "9.39.5",
+    "eslint-plugin-jsx-a11y": "6.10.2",
+    "eslint-plugin-react-hooks": "7.1.1",
+    "globals": "17.14.0",
+    "husky": "9.1.7",
+    "lint-staged": "17.6.2",
+    "markdownlint-cli2": "0.24.2",
+    "prettier": "3.10.1",
+    "sass": "1.108.2",
+    "stylelint": "18.1.0",
+    "stylelint-config-standard-scss": "18.0.0",
+    "typescript": "6.0.3",
+    "typescript-eslint": "8.74.0",
+    "vite": "8.3.8",
+    "vite-plugin-pwa": "2.0.0",
+    "vitest": "4.1.12",
+    "wrangler": "4.171.0"
+  },
+  "lint-staged": {
+    "*.{js,jsx,ts,tsx,json,css,scss,html,yml,yaml}": "prettier --write"
+  },
+  "dependencies": {
+    "@carbon-labs/react-theme-settings": "0.30.0",
+    "@carbon/ai-chat": "1.26.0",
+    "@carbon/echarts-theme": "0.7.0",
+    "@carbon/icons-react": "12.0.0-alpha.6",
+    "@carbon/react": "2.0.0-alpha.13",
+    "@carbon/styles": "2.0.0-alpha.12",
+    "@carbon/web-components": "2.69.0",
+    "echarts": "6.1.0",
+    "hono": "4.13.21",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "react-easy-crop": "^6.2.5"
+  },
+  "overrides": {
+    "ws": "8.23.1"
+  }
+}

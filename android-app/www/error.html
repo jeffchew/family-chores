@@ -1,0 +1,43 @@
+<!doctype html>
+<!--
+  Shown by the Android shell when the very first load of the site fails because there is no
+  signal (server.errorPath in capacitor.config.json). After one good load the site's own service
+  worker keeps the app working offline, so this page only matters on a fresh install with no
+  connection. The button sends the WebView back to the live site to try again.
+-->
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Family Chores</title>
+    <style>
+      body {
+        margin: 0;
+        min-height: 100vh;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 1rem;
+        padding: 2rem;
+        box-sizing: border-box;
+        text-align: center;
+        font-family: system-ui, sans-serif;
+        background: #161616;
+        color: #f4f4f4;
+      }
+      button {
+        font: inherit;
+        padding: 0.75rem 1.5rem;
+        border: 0;
+        background: #0f62fe;
+        color: #ffffff;
+      }
+    </style>
+  </head>
+  <body>
+    <h1>No signal</h1>
+    <p>Family Chores needs a connection the first time you open it. Connect and try again.</p>
+    <button type="button" onclick="location.href = 'https://chores.example.com'">Try again</button>
+  </body>
+</html>

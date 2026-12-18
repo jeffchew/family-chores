@@ -1,0 +1,16 @@
+// Markdown lint rules. Run by lint-staged and `npm run check`.
+{
+  "config": {
+    "default": true,
+    // Allow long lines. Prose is wrapped by the editor, not by hand.
+    "MD013": false,
+    // Allow inline HTML.
+    "MD033": false,
+    // Do not require the first line to be a heading.
+    "MD041": false,
+    // Do not enforce table column alignment style.
+    "MD060": false,
+  },
+  // handoff.md is a private session note and is gitignored.
+  "ignores": ["**/node_modules/**", "handoff.md", "skills/**"],
+}

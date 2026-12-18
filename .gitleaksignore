@@ -1,0 +1,11 @@
+# False positives: synthetic test push tokens (e.g. 'fcm-parent-001') in tests/.
+# New occurrences under tests/ are allowlisted via .gitleaks.toml.
+4b5f54a276018b6da88d7969efb8d6b4475d8e44:tests/push.test.ts:generic-api-key:213
+4b5f54a276018b6da88d7969efb8d6b4475d8e44:tests/push.test.ts:generic-api-key:214
+4b5f54a276018b6da88d7969efb8d6b4475d8e44:tests/push.test.ts:generic-api-key:284
+4b5f54a276018b6da88d7969efb8d6b4475d8e44:tests/push.test.ts:generic-api-key:379
+4b5f54a276018b6da88d7969efb8d6b4475d8e44:tests/push.test.ts:generic-api-key:381
+4b5f54a276018b6da88d7969efb8d6b4475d8e44:tests/push.test.ts:generic-api-key:410
+4b5f54a276018b6da88d7969efb8d6b4475d8e44:tests/push.test.ts:generic-api-key:442
+4b5f54a276018b6da88d7969efb8d6b4475d8e44:tests/push.test.ts:generic-api-key:445
+58d49c658d4243956e237f767882bb97d70d8e99:tests/session.test.ts:generic-api-key:312

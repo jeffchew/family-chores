@@ -1,0 +1,14 @@
+{
+  "extends": ["stylelint-config-standard-scss"],
+  "rules": {
+    "color-no-hex": true,
+    "scss/at-rule-no-unknown": [true, { "ignoreAtRules": ["use"] }],
+    "selector-class-pattern": [
+      "^(cds--[a-z0-9_-]+|[a-z][a-z0-9]*(-[a-z0-9]+)*)$",
+      {
+        "message": "Expected class selector to be kebab-case (Carbon's own cds-- classes are allowed)",
+        "resolveNestedSelectors": true
+      }
+    ]
+  }
+}
