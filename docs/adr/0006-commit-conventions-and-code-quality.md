@@ -43,5 +43,5 @@ Spec-driven work in small verifiable steps needs a readable history and cheap, a
 
 - First commit before the hooks exist (Phase 0 docs) is checked by hand against the same rules.
 - `--no-verify` remains possible. With direct commits to `main` there is no pull request gate, so CI catches a bad commit only after it lands, and a push to `main` also deploys. The local `pre-push` hook is the real protection. Never skip it for a push to `main`.
-- More dev dependencies to keep current. Mitigated by pinning and by running `npm audit` in CI.
+- More dev dependencies to keep current. Mitigated by pinning and by running `npm audit` in CI. [`.github/dependabot.yml`](../../.github/dependabot.yml) adds weekly grouped updates that skip major versions and the pinned Carbon alpha and Capacitor packages. Dependabot writes its own commit titles, so commitlint ignores commits signed off by `dependabot[bot]`.
 - The secrets scanner needs a local binary (`gitleaks`). The hook warns and skips if it is missing locally. CI always runs it.

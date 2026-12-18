@@ -1,0 +1,78 @@
+# Dependabot (ADR 0006). Weekly, grouped, low-noise dependency updates.
+#
+# - Security updates (alerts with a patch) are grouped into one pull request per folder. Review
+#   them even for a pinned package: a vulnerable pin should be fixed by hand if Dependabot
+#   cannot do it.
+# - Version updates skip major bumps and the packages that are pinned on purpose: the Carbon
+#   alpha packages (see ADR 0004 and ADR 0006) and Capacitor (upgraded by hand with the APK).
+# - Commit prefixes use the `deps` and `ci` scopes that commitlint.config.js allows, and the
+#   group names are short so pull request titles stay within the 72 character header limit.
+# - Pull requests are checked by the `ci` workflow like any other. A cooldown of 7 days skips
+#   brand-new releases, which gives the registry time to pull a malicious or broken version.
+version: 2
+
+updates:
+  # Web app and Worker.
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+    open-pull-requests-limit: 3
+    cooldown:
+      default-days: 7
+    commit-message:
+      prefix: 'build(deps)'
+      prefix-development: 'build(deps)'
+    ignore:
+      - dependency-name: '@carbon/react'
+      - dependency-name: '@carbon/styles'
+      - dependency-name: '@carbon/icons-react'
+      - dependency-name: '*'
+        update-types: ['version-update:semver-major']
+    groups:
+      deps:
+        applies-to: version-updates
+        patterns: ['*']
+      sec:
+        applies-to: security-updates
+        patterns: ['*']
+
+  # Android shell (Capacitor). Capacitor itself is pinned and upgraded by hand.
+  - package-ecosystem: npm
+    directory: /android-app
+    schedule:
+      interval: weekly
+      day: monday
+    open-pull-requests-limit: 2
+    cooldown:
+      default-days: 7
+    commit-message:
+      prefix: 'build(deps)'
+      prefix-development: 'build(deps)'
+    ignore:
+      - dependency-name: '@capacitor/*'
+      - dependency-name: '*'
+        update-types: ['version-update:semver-major']
+    groups:
+      deps:
+        applies-to: version-updates
+        patterns: ['*']
+      sec:
+        applies-to: security-updates
+        patterns: ['*']
+
+  # GitHub Actions are pinned by commit SHA. Dependabot updates the SHA and the version comment.
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+    open-pull-requests-limit: 2
+    cooldown:
+      default-days: 7
+    commit-message:
+      prefix: 'ci(deps)'
+    groups:
+      actions:
+        patterns: ['*']

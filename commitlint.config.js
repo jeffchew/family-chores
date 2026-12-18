@@ -2,6 +2,9 @@
 // Rationale: ADR 0006. Every commit on main must follow Conventional Commits individually.
 export default {
   extends: ['@commitlint/config-conventional'],
+  // Dependabot writes its own titles (for example "bump @scope/pkg from 1.0.0 to 1.0.1 in
+  // /android-app") that can exceed the header limit, so its commits are not linted.
+  ignores: [(message) => /^Signed-off-by: dependabot\[bot\]/m.test(message)],
   rules: {
     // Keeps headers readable in `git log --oneline`.
     'header-max-length': [2, 'always', 72],
