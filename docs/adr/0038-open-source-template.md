@@ -1,6 +1,6 @@
 # ADR 0038: Open-source as a self-hostable single-family template
 
-Status: **Accepted.**
+Status: **Implemented.**
 
 This is the public edition of the decision. `scripts/sync-template.js` publishes it as
 `docs/adr/0038-open-source-template.md` in the public template repository. The maintainer's private
