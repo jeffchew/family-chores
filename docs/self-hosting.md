@@ -180,7 +180,7 @@ Everything here fits comfortably in free tiers for one family. To keep it that w
 - **Never attach a billing account to Firebase.** Stay on the Spark plan.
 - **Use only the free Gemini tier** if you enable the assistant.
 - **Check usage occasionally** with `npm run usage` (after `npx wrangler login`). It compares live D1 size and rows read/written against the free limits (500 MB per database, 5 million rows read and 100,000 rows written per day).
-- **Keep GitHub Actions light.** Private repos get a limited number of free Actions minutes each month. CI skips docs-only changes, and the backup and APK workflows only run when you configure or trigger them.
+- **Keep GitHub Actions light.** Private repos get a limited number of free Actions minutes each month. CI skips docs-only pushes to `main`, and the backup and APK workflows only run when you configure or trigger them.
 
 ## Getting template updates
 

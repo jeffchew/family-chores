@@ -218,6 +218,8 @@ Accessibility is required in every view: keyboard operable, managed focus in mod
 | PWA | Lighthouse, run by hand on the live site | Installability, accessibility, best practices and SEO |
 | CI | GitHub Actions (light) and local pre-push hook | `npm run check`, commitlint, dependency audit, secrets scan, build, plus `npm run test:e2e` on `main` and PRs labelled `e2e` |
 
+The staged plan for measuring coverage and closing the remaining gaps is in [test-plan.md](test-plan.md).
+
 ### 9.1 Code quality gates
 
 Decision and rationale: [ADR 0006](adr/0006-commit-conventions-and-code-quality.md). Every gate runs locally first. CI repeats them as a backstop.
