@@ -76,11 +76,13 @@ Read the full step-by-step walkthrough in **[docs/self-hosting.md](docs/self-hos
 
 ## Try it locally (no Cloudflare account needed)
 
-Requires Node `24.18.x` (see `.nvmrc`) and npm `11.16.0`:
+Requires Node 24.18 or newer 24.x (see `.nvmrc`) and npm 11 (the repo pins `11.16.0` in `packageManager`):
 
 ```sh
 npm ci
 ```
+
+Newer npm 11 releases may print `install-scripts` warnings about skipped scripts for packages such as `esbuild` and `workerd`. They are safe to ignore: the install, `npm run check`, `npm run build`, and `npm run dev` all work without running them.
 
 Create a gitignored `.dev.vars`:
 

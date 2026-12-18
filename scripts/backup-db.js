@@ -12,9 +12,10 @@ import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, statSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { readWranglerConfig } from './wrangler-config.js';
+import { prodDatabaseConfigError, readWranglerConfig } from './wrangler-config.js';
 
-const PROD_DB_NAME = readWranglerConfig().prodDbName || 'family-chores-prod';
+const WRANGLER_CONFIG = readWranglerConfig();
+const PROD_DB_NAME = WRANGLER_CONFIG.prodDbName || 'family-chores-prod';
 const LOCAL_DB_NAME = 'DB';
 
 // Formats a UTC date as a filesystem-safe ISO timestamp: YYYY-MM-DDTHH-MM-SSZ.
@@ -116,6 +117,9 @@ function main() {
     console.log(`output:  ${plan.outPath}`);
     return;
   }
+
+  const configError = opts.local ? '' : prodDatabaseConfigError(WRANGLER_CONFIG);
+  if (configError) throw new Error(configError);
 
   mkdirSync(dirname(plan.outPath), { recursive: true });
   console.log(

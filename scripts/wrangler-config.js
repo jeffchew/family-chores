@@ -67,6 +67,19 @@ export function isPlaceholderValue(value) {
 }
 
 /**
+ * Returns an error message when the `[env.production]` D1 database in a parsed wrangler config is
+ * still an unconfigured template placeholder, or an empty string when it is ready to use. Lets
+ * scripts that talk to the remote production database stop with a clear message instead of asking
+ * Cloudflare about a database that does not exist.
+ */
+export function prodDatabaseConfigError(cfg) {
+  if (isPlaceholderValue(cfg.prodDbName) || isPlaceholderValue(cfg.prodDbId)) {
+    return 'wrangler.toml [env.production] D1 database is not configured yet. Set database_name and database_id first (see docs/self-hosting.md).';
+  }
+  return '';
+}
+
+/**
  * Reads `server.url` from `android-app/capacitor.config.json` when present, giving operational
  * scripts (`notify-android-release.js`, `diagnostics-snapshot.js`) a household default without
  * hardcoding a personal domain in source code.
