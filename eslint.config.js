@@ -15,6 +15,8 @@ export default tseslint.config(
       '.wrangler/',
       'playwright-report/',
       'test-results/',
+      'reports/',
+      '.stryker-tmp/',
       'worker-configuration.d.ts',
     ],
   },

@@ -126,33 +126,16 @@ Options:
 `);
 }
 
-function main() {
-  const raw = parseAndroidConfigArgs(process.argv.slice(2));
-  if (raw.help) {
-    printHelp();
-    return;
-  }
-  const cfg = validateAndroidConfig(raw);
-
-  const capPath = resolve('android-app/capacitor.config.json');
-  const gradlePath = resolve('android-app/android/app/build.gradle');
-  const stringsPath = resolve('android-app/android/app/src/main/res/values/strings.xml');
-  const errorHtmlPath = resolve('android-app/www/error.html');
-  const javaRoot = resolve('android-app/android/app/src/main/java');
+/** Updates the Android shell files in `rootDir` with the validated configuration. */
+export function updateAndroidShell(rootDir, cfg) {
+  const capPath = resolve(rootDir, 'android-app/capacitor.config.json');
+  const gradlePath = resolve(rootDir, 'android-app/android/app/build.gradle');
+  const stringsPath = resolve(rootDir, 'android-app/android/app/src/main/res/values/strings.xml');
+  const errorHtmlPath = resolve(rootDir, 'android-app/www/error.html');
+  const javaRoot = resolve(rootDir, 'android-app/android/app/src/main/java');
   const targetJavaPath = join(javaRoot, ...cfg.appId.split('.'), 'MainActivity.java');
 
   const existingActivities = findMainActivityFiles(javaRoot);
-
-  if (raw.dryRun) {
-    console.log('android:configure dry-run:');
-    console.log(`  appId:  ${cfg.appId}`);
-    console.log(`  url:    ${cfg.url}`);
-    console.log(`  name:   ${cfg.name}`);
-    console.log(
-      `  files:  capacitor.config.json, build.gradle, strings.xml, error.html, MainActivity.java`,
-    );
-    return;
-  }
 
   // 1. capacitor.config.json
   const cap = JSON.parse(readFileSync(capPath, 'utf8'));
@@ -207,7 +190,28 @@ function main() {
     `import com.getcapacitor.BridgeActivity;\n\n` +
     `public class MainActivity extends BridgeActivity {}\n`;
   writeFileSync(targetJavaPath, mainActivity, 'utf8');
+}
 
+function main() {
+  const raw = parseAndroidConfigArgs(process.argv.slice(2));
+  if (raw.help) {
+    printHelp();
+    return;
+  }
+  const cfg = validateAndroidConfig(raw);
+
+  if (raw.dryRun) {
+    console.log('android:configure dry-run:');
+    console.log(`  appId:  ${cfg.appId}`);
+    console.log(`  url:    ${cfg.url}`);
+    console.log(`  name:   ${cfg.name}`);
+    console.log(
+      `  files:  capacitor.config.json, build.gradle, strings.xml, error.html, MainActivity.java`,
+    );
+    return;
+  }
+
+  updateAndroidShell(process.cwd(), cfg);
   console.log(`android:configure: updated Android shell for ${cfg.appId} -> ${cfg.url}`);
 }
 

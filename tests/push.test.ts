@@ -2,9 +2,13 @@
 // the FCM HTTP v1 sender (ADR 0028). Permanent. Run by `npm test`.
 import { env } from 'cloudflare:workers';
 import { createExecutionContext, waitOnExecutionContext } from 'cloudflare:test';
-import { beforeEach, describe, expect, it } from 'vitest';
+import type { Context } from 'hono';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createApp } from '../src/worker';
+import type { AppContext } from '../src/worker/bindings';
 import type { Mailer } from '../src/worker/mailer';
+import { notifyBatchApproved, runPushInBackground } from '../src/worker/notify';
+import { upsertPushToken } from '../src/worker/repositories/pushTokens';
 import {
   ANDROID_PUSH_CHANNEL_ID,
   createFcmPushSender,
@@ -689,5 +693,143 @@ describe('createFcmPushSender', () => {
     } finally {
       JSON.parse = originalParse;
     }
+  });
+});
+
+describe('notifyBatchApproved', () => {
+  beforeEach(async () => {
+    await resetAuthTables();
+  });
+
+  // Registers a live token for a signed-in kid, as the push-token route does.
+  async function withToken(kid: Caller, token: string): Promise<void> {
+    await upsertPushToken(env.DB, {
+      token,
+      userId: kid.id,
+      sessionHash: kid.sessionId,
+      now: Math.floor(Date.now() / 1000),
+    });
+  }
+
+  function recorder() {
+    const sent: SentPush[] = [];
+    const outcomes = new Map<string, PushSendOutcome>();
+    const sender: PushSender = {
+      async send(token, message) {
+        sent.push({ token, message });
+        return outcomes.get(token) ?? 'sent';
+      },
+    };
+    return { sent, outcomes, sender };
+  }
+
+  const summary = (
+    kidId: number,
+    over: Partial<Parameters<typeof notifyBatchApproved>[2][0]> = {},
+  ) => ({
+    kidId,
+    count: 1,
+    earnedCents: 0,
+    spentCents: 0,
+    autoSavedCents: 0,
+    ...over,
+  });
+
+  it('sends one summary per kid, in singular and plural, with only the amounts that apply', async () => {
+    const { sent, sender } = recorder();
+    const maya = await signedIn('kid', 'Maya');
+    const leo = await signedIn('kid', 'Leo');
+    await withToken(maya, 'fcm-maya-001');
+    await withToken(leo, 'fcm-leo-001');
+
+    await notifyBatchApproved(env.DB, sender, [
+      summary(maya.id, { count: 1, earnedCents: 150 }),
+      summary(leo.id, { count: 3, earnedCents: 200, spentCents: 50, autoSavedCents: 75 }),
+    ]);
+
+    const byToken = new Map(sent.map((s) => [s.token, s.message]));
+    expect(byToken.get('fcm-maya-001')).toMatchObject({
+      title: '1 item approved',
+      body: '+$1.50 earned',
+      data: { type: 'batch_approved', target: 'home' },
+    });
+    expect(byToken.get('fcm-leo-001')).toMatchObject({
+      title: '3 items approved',
+      body: '+$2.00 earned · -$0.50 spent · $0.75 auto-saved',
+    });
+    expect(sent).toHaveLength(2);
+  });
+
+  it('says the balance is updated when no amount applies', async () => {
+    const { sent, sender } = recorder();
+    const maya = await signedIn('kid', 'Maya');
+    await withToken(maya, 'fcm-maya-001');
+    await notifyBatchApproved(env.DB, sender, [summary(maya.id, { count: 2 })]);
+    expect(sent[0]?.message).toMatchObject({
+      title: '2 items approved',
+      body: 'Your balance is updated',
+    });
+  });
+
+  it('skips a kid with nothing approved and a kid with no live device', async () => {
+    const { sent, sender } = recorder();
+    const maya = await signedIn('kid', 'Maya');
+    const leo = await signedIn('kid', 'Leo');
+    await withToken(maya, 'fcm-maya-001');
+    await notifyBatchApproved(env.DB, sender, [
+      summary(maya.id, { count: 0, earnedCents: 100 }),
+      summary(leo.id, { count: 2, earnedCents: 100 }),
+    ]);
+    expect(sent).toHaveLength(0);
+  });
+
+  it('removes a token that FCM reports as unregistered', async () => {
+    const { sent, outcomes, sender } = recorder();
+    const maya = await signedIn('kid', 'Maya');
+    await withToken(maya, 'fcm-maya-dead');
+    outcomes.set('fcm-maya-dead', 'unregistered');
+    await notifyBatchApproved(env.DB, sender, [summary(maya.id, { earnedCents: 100 })]);
+    expect(sent).toHaveLength(1);
+    const left = await env.DB.prepare('SELECT COUNT(*) AS n FROM push_tokens').first<{
+      n: number;
+    }>();
+    expect(left?.n).toBe(0);
+  });
+});
+
+describe('runPushInBackground', () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it('hands the task to the Worker so the response is not held up', async () => {
+    const waitUntil = vi.fn();
+    const c = { executionCtx: { waitUntil } } as unknown as Context<AppContext>;
+    runPushInBackground(c, Promise.resolve());
+    expect(waitUntil).toHaveBeenCalledTimes(1);
+    await expect(waitUntil.mock.calls[0]?.[0]).resolves.toBeUndefined();
+  });
+
+  it('logs a failed push instead of letting it escape', async () => {
+    const error = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const waitUntil = vi.fn();
+    const c = { executionCtx: { waitUntil } } as unknown as Context<AppContext>;
+    const boom = new Error('fcm down');
+    runPushInBackground(c, Promise.reject(boom));
+    await expect(waitUntil.mock.calls[0]?.[0]).resolves.toBeUndefined();
+    expect(error).toHaveBeenCalledWith('push dispatch failed', boom);
+  });
+
+  it('still logs a failure when there is no execution context (some unit tests)', async () => {
+    const error = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const c = {
+      get executionCtx(): never {
+        throw new Error('no execution context');
+      },
+    } as unknown as Context<AppContext>;
+    const boom = new Error('fcm down');
+    expect(() => runPushInBackground(c, Promise.reject(boom))).not.toThrow();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(error).toHaveBeenCalledWith('push dispatch failed', boom);
   });
 });

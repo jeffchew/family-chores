@@ -21,9 +21,11 @@ Search `tests/` and `e2e/` for anything affected by your change:
 ## 2. Add Coverage for New or Changed Behavior
 
 - **Worker / domain logic (`tests/`):** Add or expand Vitest unit/integration tests covering the happy path, validation errors, edge cases, and role/kid isolation.
+- **View states (`tests/ui/`):** A new or changed React view gets a `tests/ui/<View>.test.tsx` case for each state it can be in (loading, empty, error, offline), for each role that can see it, and for the cents it sends (ADR 0039). Fake only `api`.
 - **UI & user flows (`e2e/`):** When adding a new user-facing control, modal, or parent-to-kid flow—or changing an existing one—add or extend the matching Playwright spec under `e2e/` (including axe-core checks on new views/panels where applicable).
 
 ## 3. Verification
 
 1. Run `npm run check` (`typecheck`, `lint`, `format:check`, `check:migrations`, `check:docs`, and full Vitest suite).
-2. When modifying UI, copy, layout, or client/server contracts covered by E2E, run the affected Playwright spec(s) (`npm run build && npx playwright test <spec>`) and confirm both `desktop` and `mobile` projects pass. If Playwright cannot run locally in the current environment, state that explicitly and list the exact specs that must pass in CI.
+2. Run `npm run test:coverage` to confirm coverage satisfies the project thresholds in `vitest.config.ts`.
+3. When modifying UI, copy, layout, or client/server contracts covered by E2E, run the affected Playwright spec(s) (`npm run build && npx playwright test <spec>`) and confirm both `desktop` and `mobile` projects pass. If Playwright cannot run locally in the current environment, state that explicitly and list the exact specs that must pass in CI.

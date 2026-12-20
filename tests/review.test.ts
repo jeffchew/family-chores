@@ -529,5 +529,58 @@ describe('review queue and decisions', () => {
       earnedCents: 0,
     });
     expect(await money(ava)).toEqual({ balance: 275, ledger: 275, rows: 3 });
+
+    // Create a reward and a transfer to test batch approval of 'reward' and 'transfer' kinds.
+    const r = await call('POST', '/api/admin/rewards', {
+      as: parent,
+      body: {
+        title: 'Ice Cream',
+        description: '',
+        priceCents: 50,
+        dailyLimit: 5,
+        kidIds: [ava.id],
+      },
+    });
+    const { id: rewardId } = (await r.json()) as { id: number };
+
+    const redRes = await call('POST', `/api/me/rewards/${rewardId}/request`, {
+      as: ava,
+      body: { clientId: 'batch-red-01' },
+    });
+    expect(redRes.status).toBe(201);
+    const { id: redemptionId } = (await redRes.json()) as { id: number };
+
+    const trRes = await call('POST', '/api/me/transfers', {
+      as: ben,
+      body: { clientId: 'batch-tr-01', toKidId: ava.id, amountCents: 50 },
+    });
+    expect(trRes.status).toBe(201);
+    const { id: transferId } = (await trRes.json()) as { id: number };
+
+    // Batch approve the reward and transfer together.
+    const batchDebits = await call('POST', '/api/admin/review/batch-approve', {
+      as: parent,
+      body: {
+        items: [
+          { kind: 'reward', id: redemptionId },
+          { kind: 'transfer', id: transferId },
+        ],
+      },
+    });
+    expect(batchDebits.status).toBe(200);
+    expect(await batchDebits.json()).toMatchObject({
+      ok: true,
+      approvedCount: 2,
+      skippedCount: 0,
+      spentCents: 50,
+      results: [
+        { kind: 'reward', id: redemptionId, ok: true, amountCents: 50 },
+        { kind: 'transfer', id: transferId, ok: true, amountCents: 50 },
+      ],
+    });
+
+    // Ava: 275 - 50 (reward) + 50 (transfer in) = 275. Ben: 100 - 50 (transfer out) = 50.
+    expect(await money(ava)).toEqual({ balance: 275, ledger: 275, rows: 5 });
+    expect(await money(ben)).toEqual({ balance: 50, ledger: 50, rows: 2 });
   });
 });

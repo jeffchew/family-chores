@@ -1,0 +1,28 @@
+{
+  "$schema": "./node_modules/@stryker-mutator/core/schema/stryker-schema.json",
+  "testRunner": "vitest",
+  "vitest": { "configFile": "vitest.mutation.config.ts" },
+  "plugins": ["@stryker-mutator/vitest-runner"],
+  "mutate": [
+    "src/web/views/Home.tsx",
+    "src/web/views/ChorePanel.tsx",
+    "src/web/views/ChallengesAndBadges.tsx",
+    "src/web/views/Shop.tsx",
+    "src/web/views/Investments.tsx",
+    "src/web/views/AdjustMoneyModal.tsx",
+    "src/web/views/SavingsTransferModal.tsx",
+    "src/web/views/BuyInvestmentModal.tsx",
+    "src/web/views/RedeemInvestmentModal.tsx"
+  ],
+  "coverageAnalysis": "perTest",
+  "mutator": { "excludedMutations": ["StringLiteral"] },
+  "reporters": ["clear-text", "progress", "html", "json"],
+  "htmlReporter": { "fileName": "reports/mutation/index.html" },
+  "jsonReporter": { "fileName": "reports/mutation/mutation.json" },
+  "tempDirName": ".stryker-tmp",
+  "cleanTempDir": true,
+  "ignoreStatic": true,
+  "timeoutMS": 10000,
+  "concurrency": 4,
+  "thresholds": { "high": 80, "low": 70, "break": 70 }
+}

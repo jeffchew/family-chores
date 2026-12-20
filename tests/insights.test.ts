@@ -820,9 +820,15 @@ describe('Parent and Kid Insights endpoints', () => {
     expect(
       (await call('GET', '/api/admin/insights/overview?days=30&kidId=abc', { as: parent })).status,
     ).toBe(400);
+    expect(
+      (await call('GET', '/api/admin/insights/investments?kidId=abc', { as: parent })).status,
+    ).toBe(400);
     expect((await call('GET', '/api/me/insights?days=all', { as: kidA })).status).toBe(400);
     expect(
       (await call('GET', '/api/admin/kids/99999/insights?days=30', { as: parent })).status,
+    ).toBe(404);
+    expect(
+      (await call('GET', '/api/admin/kids/99999/insights/investments', { as: parent })).status,
     ).toBe(404);
     expect(
       (await call('GET', `/api/admin/kids/${parent.id}/insights?days=30`, { as: parent })).status,

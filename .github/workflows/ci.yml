@@ -25,7 +25,7 @@ jobs:
   # Quality gates: commit messages, typecheck, lint, format, migrations, docs, build, audit.
   check:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -58,6 +58,20 @@ jobs:
           fi
       - name: Check (types, lint, format, migrations, docs)
         run: npm run check
+      # Coverage thresholds enforced (docs/test-plan.md F1). Fails the build if coverage drops
+      # below configured thresholds in vitest.config.ts.
+      - name: Coverage
+        run: |
+          status=0
+          npm run test:coverage > coverage.txt 2>&1 || status=$?
+          {
+            echo '### Coverage report'
+            echo
+            echo '```text'
+            sed -n '/Coverage report from istanbul/,$p' coverage.txt
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+          exit "$status"
       - name: Build (staging environment)
         run: npm run build
       - name: Dependency audit

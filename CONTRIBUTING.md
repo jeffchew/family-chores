@@ -54,7 +54,9 @@ Sign-in codes are printed in the terminal instead of being emailed.
 
 ```sh
 npm run check        # typecheck, lint (JS/CSS/Markdown), format, migrations, docs links, Vitest
+npm run test:coverage # verify Istanbul coverage meets baseline thresholds
 npm run test:e2e     # Playwright browser tests + axe-core accessibility checks
+npm run test:mutation # Stryker mutation testing of the UI views (about 80 minutes, run by hand, ADR 0040)
 ```
 
 For UI or accessibility changes, at least run the affected Playwright specs (`npm run build && npx playwright test <spec>`) and check both light and dark themes at desktop and phone widths.

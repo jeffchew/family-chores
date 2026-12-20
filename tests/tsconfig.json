@@ -12,12 +12,16 @@
     "noEmit": true,
     "skipLibCheck": true,
     "isolatedModules": true,
+    "allowJs": true,
     // Worker runtime types (from `wrangler types`) plus `cloudflare:test` and `cloudflare:workers`.
     "types": ["../worker-configuration.d.ts", "@cloudflare/vitest-plugin/types"]
   },
+  // tests/web and tests/ui have their own tsconfigs because they need browser (DOM) types.
+  "exclude": ["./web", "./ui"],
   // Browser-type-free pure web modules included here so tests can exercise them directly.
   "include": [
     "./**/*.ts",
+    "../scripts/**/*.d.ts",
     "../vitest.config.ts",
     "../worker-configuration.d.ts",
     "../src/worker",

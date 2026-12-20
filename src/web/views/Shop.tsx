@@ -70,6 +70,9 @@ const LATE_SEND_DAYS = 7;
 // The date is picked from the calendar, so the phone keyboard stays hidden (same as MyChores).
 const NO_KEYBOARD = { inputMode: 'none' };
 
+// Shown when the shop cannot be read. A successful reload clears this one, and no other message.
+const LOAD_ERROR = 'Could not load the shop. Try again.';
+
 // What to say when a purchase is refused. 409 codes come from requestRedemption on the Worker.
 // `onToday` is false when the kid is buying for an earlier day.
 function buyErrorMessage(e: unknown, onToday: boolean): string {
@@ -154,11 +157,13 @@ export function Shop({
       .then((data) => {
         if (!cancelled) {
           setShop(data);
-          setError(null);
+          // Clear only an earlier load failure. A buy or cancel refusal must survive the reload
+          // that follows it, or the kid never sees why it failed.
+          setError((prev) => (prev === LOAD_ERROR ? null : prev));
         }
       })
       .catch(() => {
-        if (!cancelled) setError('Could not load the shop. Try again.');
+        if (!cancelled) setError(LOAD_ERROR);
       });
     return () => {
       cancelled = true;

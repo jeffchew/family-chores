@@ -270,7 +270,7 @@ describe('ledger invariants property test (I1–I6)', () => {
         seq += 1;
         const kid = pick(kids);
         const otherKid = kid.id === ava.id ? ben : ava;
-        const op = randInt(0, 14);
+        const op = randInt(0, 16);
 
         if (op === 0 || op === 1) {
           // Kid submits a chore (may hit cap -> 409).
@@ -465,13 +465,48 @@ describe('ledger invariants property test (I1–I6)', () => {
             expect(res.status).toBe(409);
           }
         } else if (op === 13 && activeInvestments.length > 0) {
-          // Kid cancels an active Time Vault early (principal returns to Spendable).
+          // Either cancel early or mature & redeem into Spendable or Savings.
           const idx = randInt(0, activeInvestments.length - 1);
           const target = activeInvestments.splice(idx, 1)[0]!;
-          const res = await call('POST', `/api/me/investments/${target.id}/cancel`, {
-            as: target.kid,
-          });
-          expect(res.status).toBe(200);
+          if (rand() < 0.4) {
+            const res = await call('POST', `/api/me/investments/${target.id}/cancel`, {
+              as: target.kid,
+            });
+            expect(res.status).toBe(200);
+          } else {
+            // Fast-forward maturity and redeem
+            const past = Math.floor(Date.now() / 1000) - 60;
+            await env.DB.prepare(
+              'UPDATE investments SET created_at = ? - 30 * 86400, matures_at = ? WHERE id = ?',
+            )
+              .bind(past, past, target.id)
+              .run();
+            const destination = rand() < 0.5 ? 'spendable' : 'savings';
+            const res = await call('POST', `/api/me/investments/${target.id}/redeem`, {
+              as: target.kid,
+              body: { destination },
+            });
+            expect(res.status).toBe(200);
+          }
+        } else if (op === 14) {
+          // Kid toggles Auto-Save or redeems ready Savings interest.
+          if (rand() < 0.5) {
+            const mode = pick(['percent', 'keep_spendable', 'off'] as const);
+            const value =
+              mode === 'percent'
+                ? pick([10, 25, 50])
+                : mode === 'keep_spendable'
+                  ? pick([100, 500])
+                  : 0;
+            const res = await call('PUT', '/api/me/savings/auto-save', {
+              as: kid,
+              body: { mode, value },
+            });
+            expect(res.status).toBe(200);
+          } else {
+            const res = await call('POST', '/api/me/savings/redeem-interest', { as: kid });
+            expect([200, 409]).toContain(res.status);
+          }
         } else {
           // Parent adjustment: add or deduct (deduct may fail 409 insufficient).
           const direction = rand() < 0.6 ? 'add' : 'deduct';

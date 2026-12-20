@@ -86,12 +86,19 @@ describe('authorization matrix', () => {
     if (!rule) continue; // reported by the test above
     for (const who of Object.keys(rule.expect) as Who[]) {
       it(`${route.method} ${route.path} as ${who}`, async () => {
-        // Skip the calls that would sign the shared test callers out half way through.
-        if (route.path === '/api/me/logout' || route.path.startsWith('/api/me/sessions/')) {
-          return;
+        // For calls that invalidate sessions, use a throwaway caller so shared callers stay intact.
+        let asCaller = callers[who];
+        if (
+          who !== 'anonymous' &&
+          (route.path === '/api/me/logout' || route.path.startsWith('/api/me/sessions/'))
+        ) {
+          asCaller = await signedIn(
+            who === 'parent' ? 'parent' : 'kid',
+            `temp-${who}-${Math.random().toString(36).slice(2)}`,
+          );
         }
         const res = await call(route.method, concrete(route.path), {
-          as: callers[who],
+          as: asCaller,
           body: ['POST', 'PATCH', 'PUT'].includes(route.method) ? {} : undefined,
         });
         const want = rule.expect[who];

@@ -30,6 +30,8 @@ backups/
 
 # Test output
 coverage/
+reports/
+.stryker-tmp/
 playwright-report/
 test-results/
 

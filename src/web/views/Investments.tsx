@@ -64,6 +64,9 @@ import type { PreviewKid } from './ViewAsKid';
 type InvestmentsSubPane = 'savings' | 'vaults';
 const SUB_PANES: InvestmentsSubPane[] = ['savings', 'vaults'];
 
+// Shown when the data cannot be read. A successful reload clears this one, and no other message.
+const LOAD_ERROR = 'Could not load your investments. Try again.';
+
 interface InvestmentsProps {
   preview?: PreviewKid;
   /** Bumped by KidScreens when a balance-changing action happens elsewhere. */
@@ -160,10 +163,12 @@ export function Investments({ preview, refresh, onChanged, onAskAssistant }: Inv
         setNowSec(invRes.serverNow);
         setSavings(savRes);
         setData(invRes);
-        setError(null);
+        // Clear only an earlier load failure. A redeem or cancel refusal must survive the reload
+        // that follows it, or the kid never sees why it failed.
+        setError((prev) => (prev === LOAD_ERROR ? null : prev));
       })
       .catch(() => {
-        if (!cancelled) setError('Could not load your investments. Try again.');
+        if (!cancelled) setError(LOAD_ERROR);
       });
     return () => {
       cancelled = true;

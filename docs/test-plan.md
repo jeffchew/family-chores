@@ -4,11 +4,12 @@ Status: **Proposed.** A staged plan to measure and close the largest test gaps. 
 
 ## Where we are
 
-- 45 Vitest files (1,302 tests) run inside the real Workers runtime (workerd) against a local D1 built from the real migrations.
-- 8 Playwright files cover sign-in, the family flow, offline queue, PWA recovery, achievements, the assistant and axe accessibility, on desktop and mobile viewports.
+- 55 Vitest files (1,664 tests) run inside the real Workers runtime (workerd) against a local D1 built from the real migrations.
+- 9 more Vitest files (552 tests) render the main React views and their money dialogs in happy-dom as a second Vitest project (Phase E, [ADR 0039](adr/0039-browser-ui-tests.md)). `npm run test:mutation` checks how well they catch changes to those views (77.0%, [ADR 0040](adr/0040-mutation-testing-ui.md)).
+- 9 Playwright files cover sign-in, the family flow, offline queue, PWA recovery, achievements, the assistant, parent adjustments, Savings and Time Vaults, and axe accessibility, on desktop and mobile viewports.
 - Strong: ledger, rewards, redemptions, transfers, recurrence, authorization matrix, sessions and push.
-- Not measured: there is no coverage tool, so every claim about gaps below comes from reading the tests, not from numbers.
-- Thin: browser-only code. `src/web/views/*.tsx` is about 12,000 lines covered by a few end-to-end flows. Several web modules have no direct test (`api.ts`, `offlineSync.ts`, `offlineStore.ts`, `sounds.ts`, `swRecovery.ts`, `useStaleRefresh.ts`).
+- Measured: `npm run test:coverage` reports coverage with the Istanbul provider. The baseline is recorded under Phase A.
+- Thin: browser-only code. The logic modules `api.ts`, `offlineSync.ts`, `offlineStore.ts`, `sounds.ts`, `swRecovery.ts` and `useStaleRefresh.ts` now have direct tests (Phase B). Five views have direct tests (Phase E): `Home.tsx`, `ChorePanel.tsx`, `ChallengesAndBadges.tsx`, `Shop.tsx` and `Investments.tsx`, with the dialogs they open. The other views, `App.tsx` and other components still have none.
 
 ## Principles
 
@@ -26,12 +27,46 @@ Status: **Proposed.** A staged plan to measure and close the largest test gaps. 
 | A2 | Record the baseline in this file (statements, branches, functions, lines for `src/worker` and for the `src/web` modules the suites import). List the 15 lowest-covered worker files. | The baseline table below is filled in. |
 | A3 | Run coverage in CI as a report only (job summary or artifact). Do not fail the build yet. | CI shows the numbers on a pull request. |
 
-Baseline (fill in at A2):
+A1 is done. Istanbul runs in the workerd pool with `@cloudflare/vitest-plugin` 1.10.3 and Vitest 4.1.12, and `npm run test:coverage` exits 0. A2 is done: the baseline is below. A3 is in place: the `check` job in `.github/workflows/ci.yml` runs coverage after `npm run check` as a report-only step (`continue-on-error`) and writes the per-file table to the run's Summary page. Phase F later made that step enforcing. The exit check, numbers visible in CI, is confirmed on the first run after the change reaches GitHub.
 
-| Area | Statements | Branches | Functions | Lines |
+Baseline (recorded 2026-12-19, 46 files and 1,306 tests, Node 24.24.0):
+
+| Area | Files | Statements | Branches | Functions | Lines |
+|---|---|---|---|---|---|
+| `src/worker` | 60 | 89.4% | 77.7% | 89.0% | 93.3% |
+| `src/web` modules the suites import | 10 | 73.3% | 63.3% | 70.7% | 75.6% |
+| `src/web` not imported by any test | 61 | 0% | 0% | 0% | 0% |
+
+The 61 web files with no coverage are the 40 files in `views/` plus 21 other modules: `App.tsx`, `AppErrorBoundary.tsx`, `Avatar.tsx`, `BadgeArtwork.tsx`, `Card.ts`, `IconBadge.tsx`, `IconPicker.tsx`, `ProfileMenu.tsx`, `UpdatePrompt.tsx`, `api.ts`, `categories.ts`, `icons.ts`, `main.tsx`, `offlineStore.ts`, `offlineSync.ts`, `push.ts`, `sounds.ts`, `swRecovery.ts`, `useCalendarPendingMarks.ts`, `useStaleRefresh.ts` and `components/EChart.tsx`.
+
+Three web modules that tests do import are still weak: `investments.ts` (19%), `format.ts` (31%) and `savings.ts` (36%). They hold money and projection logic, so they are candidates to add to Phase B.
+
+The 15 lowest-covered worker files, by statements:
+
+| File (under `src/worker/`) | Statements | Branches | Functions | Lines |
 |---|---|---|---|---|
-| `src/worker` | TBD | TBD | TBD | TBD |
-| `src/web` (imported modules) | TBD | TBD | TBD | TBD |
+| `routes/adminAchievements.ts` | 69.2% | 56.7% | 76.5% | 85.2% |
+| `push.ts` | 76.8% | 64.5% | 72.7% | 79.8% |
+| `routes/savingsInput.ts` | 78.3% | 79.4% | 100% | 95.5% |
+| `repositories/chatQueries.ts` | 80.7% | 55.0% | 77.3% | 84.6% |
+| `repositories/diagnostics.ts` | 81.3% | 42.9% | 70.0% | 83.3% |
+| `repositories/savings.ts` | 82.5% | 61.1% | 100% | 84.9% |
+| `routes/adminChatInsights.ts` | 82.9% | 82.5% | 90.9% | 86.4% |
+| `routes/auth.ts` | 84.5% | 67.1% | 68.8% | 90.6% |
+| `gemini.ts` | 85.2% | 74.7% | 84.6% | 89.7% |
+| `routes/investmentInput.ts` | 86.0% | 86.4% | 100% | 97.4% |
+| `routes/adminInsights.ts` | 87.0% | 83.3% | 100% | 92.3% |
+| `routes/achievementInput.ts` | 87.1% | 85.7% | 100% | 100% |
+| `routes/adminReview.ts` | 87.5% | 84.8% | 93.5% | 91.0% |
+| `notify.ts` | 88.1% | 72.8% | 95.2% | 92.8% |
+| `choreTiers.ts` | 88.2% | 85.3% | 100% | 96.8% |
+
+What this means for the later phases:
+
+- **B5:** `middleware.ts` (93.9%) and the `avatarInput`, `bonusRequestInput`, `redemptionInput` and `transferInput` validators (93.5% to 100%) are above the 89.4% worker average, so skip them. The files that need work are `notify.ts` (88.1%), `achievementInput.ts` (87.1%), `investmentInput.ts` (86.0%) and `savingsInput.ts` (78.3%).
+- **B6:** `repositories/avatars.ts`, `loginChallenges.ts` and `meta.ts` are at 100%, and `pushTokens.ts` is at 98.1%. The plan says to skip files already covered, so B6 needs at most a look at the uncovered `pushTokens.ts` lines.
+- **C2:** `adminAchievements` (69.2%) and `adminChatInsights` (82.9%) are the clear gaps. `adminReview` (87.5%) and `adminInsights` (87.0%) are slightly below the average. `adminRewards` (91.5%), `adminHistory` (100%) and `adminAdjustments` (93.9%) are already above it.
+- **B1 to B4:** all six named web modules have 0% coverage today, so the plan is right about them.
 
 ## Phase B: Cover untested logic modules (cheap, high value)
 
@@ -46,6 +81,25 @@ Each item is pure or nearly pure logic with an injected boundary, so no new tool
 | B5 | `src/worker/notify.ts`, `middleware.ts`, `routes/achievementInput.ts` and the other `routes/*Input.ts` validators | Invalid and boundary input rejected, valid input accepted, no change in role checks. Check coverage first: if A2 shows a file is already covered through HTTP tests, skip it. | Coverage for these files is at or above the worker average. |
 | B6 | `src/worker/repositories/pushTokens.ts`, `loginChallenges.ts`, `avatars.ts`, `meta.ts` | Insert, replace, expire and delete paths against the real test D1. | New cases pass. |
 
+Phase B is done. What was added and where it differs from the plan:
+
+- **B1:** `tests/web/sounds.test.ts`. Browser modules are tested from `tests/web/`, which has its own `tsconfig.json` with DOM types (the Worker tests keep the strict Worker config). The tests still run in workerd, with `window`, `Audio` and `AudioContext` faked.
+- **B2:** `tests/web/offlineSync.test.ts`. It runs the real `offlineStore.ts` on `fake-indexeddb` (a dev dependency) and a stubbed `fetch`, so the queue order, the per-user refusal inbox, the "tell screens once" rule, the 14-day and 100-entry limits on saved answers and the wipe on sign-out are checked end to end. `offlineQueue.test.ts` is unchanged.
+- **B3:** `tests/web/api.test.ts`. Covers `ApiError`, error classification, session epoch, request shaping, error mapping, the saved-answer fallback for GET (including a sign-out while a request is in flight), avatar upload and chat. The thin endpoint wrappers in `api.ts` are only sampled, so the file stays at about 56%.
+- **B4:** `tests/web/swRecovery.test.ts` and `tests/web/useStaleRefresh.test.ts`. No code needed extracting: the service worker objects are faked, and the two hooks run on a small stand-in for React's `useRef` and `useEffect`. Still no DOM test runner.
+- **B5:** `tests/routeInputs.test.ts` covers the validators and handlers of `achievementInput`, `investmentInput` and `savingsInput`, and the new `notifyBatchApproved` and `runPushInBackground` cases are in `tests/push.test.ts`. `middleware.ts` and the other validators were already above the worker average and were not touched.
+- **B6:** `tests/pushTokens.test.ts`. Only `pushTokens.ts` needed work, and it covers every insert, replace, cap, expire and delete path. `loginChallenges.ts`, `avatars.ts` and `meta.ts` were already at about 100%.
+
+Coverage after Phase B (1,644 tests in 53 files):
+
+| Area | Files | Statements | Branches | Functions | Lines |
+|---|---|---|---|---|---|
+| `src/worker` | 60 | 90.2% | 79.1% | 89.1% | 93.7% |
+| `src/web` modules the suites import | 16 | 78.1% | 68.8% | 73.9% | 79.8% |
+| `src/web` not imported by any test | 55 | 0% | 0% | 0% | 0% |
+
+The B5 files are now `notify.ts` 94.9%, `achievementInput.ts`, `investmentInput.ts` and `savingsInput.ts` 100%, all above the 90.2% worker average.
+
 ## Phase C: Close route and role gaps
 
 | Step | Work | Exit check |
@@ -54,6 +108,13 @@ Each item is pure or nearly pure logic with an injected boundary, so no new tool
 | C2 | Add happy-path and validation tests for admin routes that A2 shows as low: `adminReview`, `adminRewards`, `adminHistory`, `adminInsights`, `adminAdjustments`, `adminChatInsights`, `adminAchievements`. | Each file reaches the worker average. |
 | C3 | Add a ledger invariant test that runs a random sequence of approvals, redemptions, transfers, adjustments, savings moves and Time Vault buys, then checks that `users.balance_cents` equals the sum of the ledger. Today `tests/ledgerInvariants.test.ts` has one test. | Property test runs in CI under 30 seconds. |
 | C4 | Add concurrency tests for double-submit on savings and Time Vault redemption, matching the existing double-approval tests. | Tests pass repeatedly with no flake across 20 runs. |
+
+Phase C is done. What was added and verified:
+
+- **C1:** `tests/authorization-matrix.test.ts` dynamically audits all registered routes across anonymous, kid A, kid B, and parent callers (534 test cases). Session-invalidating endpoints (`/api/me/logout` and `/api/me/sessions/:id`) use dedicated throwaway callers so all routes run without skipping.
+- **C2:** Added happy-path and validation tests for `adminAchievements` (countdown challenge update, archive, parent view-as-kid twin claim, non-existent kid 404s), `adminChatInsights` (digest rate limits & error mappings, invalid kidId, log pruning limits), `adminInsights` (invalid query params, investment insights kidId validation, twin routes 404s), and `adminReview` (batch-approval of rewards, transfers, and skip reasons). All files meet or exceed worker coverage averages (Lines: 92–95%).
+- **C3:** `tests/ledgerInvariants.test.ts` exercises randomized interleaved sequences across 4 seeds including Time Vault maturity resolutions & redemptions (to Spendable and Savings), early cancellations, Auto-Save deposits, and savings interest payouts, verifying all 7 invariants against D1 in ~4.4 seconds.
+- **C4:** Added concurrency tests in `tests/savings.test.ts` and `tests/investments.test.ts` for double-submit deposits/withdrawals, interest redemptions, Time Vault buys, maturity redemptions, and early cancellations. Verified across 20 consecutive runs with 0 flakes.
 
 ## Phase D: Repository scripts
 
@@ -74,12 +135,27 @@ Only start this if contributors will change views often. It adds tooling.
 | E2 | Cover the largest and riskiest views first: `Home.tsx`, `ChorePanel.tsx`, `ChallengesAndBadges.tsx`, `Shop.tsx`, `Investments.tsx`. Test role-based rendering (kid cannot see parent controls) and money formatting. | Each view has tests for its main states: loading, empty, error, offline. |
 | E3 | Add one more end-to-end spec per major flow that has none: savings transfer, Time Vault buy and redeem, parent adjustment, achievements claim. | New specs pass on desktop and mobile in CI. |
 
+Phase E is done.
+
+- **E1:** [ADR 0039](adr/0039-browser-ui-tests.md) picks option 2. `vitest.config.ts` now has two projects, `worker` and `ui`, and `tests/ui/` has its own `tsconfig.json`, which `npm run typecheck` checks. `happy-dom`, `@testing-library/react` and `@testing-library/user-event` are the new dev dependencies.
+- **E2:** `tests/ui/` has one file per view, and each fakes only `api`:
+  - `KidHome.test.tsx` and `ParentHome.test.tsx` cover the two halves of `Home.tsx`. The parent half includes the add and deduct money dialog.
+  - `ChorePanel.test.tsx`, `Shop.test.tsx`, `Investments.test.tsx` and `ChallengesAndBadges.test.tsx` cover the other four views, with the Time Vault and Savings dialogs inside `Investments`.
+  - Each file covers the states its view can be in: loading, empty, error and offline (a rejected `TypeError`), except `ChorePanel`, a form with nothing to load. They also check the dollars-to-cents work in every request sent, and the role split (`KidHome` shows no parent control, and `Shop` and `Investments` use the parent routes only in a "View as kid" preview). Three `it.fails` tests pin a known defect: a refusal message that the reload clears, in the Shop and in the Savings and Time Vault panes. They turn red the day it is fixed, as a reminder to make them ordinary tests.
+- **E3:** `e2e/money-flows.spec.ts` adds three flows: a parent adds and deducts money (including a refused deduct), a kid deposits to and withdraws from Savings, and a kid opens a Time Vault and redeems it into Savings after the test moves its dates back. Each one also checks that the parent sees the change and that the other kid sees nothing, and runs axe on its dialogs. The fourth flow, achievements claim, already has a spec in `e2e/achievements.spec.ts` (Reading Starter, claimed on Kid Home), so no new file was needed. All three pass on the desktop and mobile projects.
+- **Mutation testing:** [ADR 0040](adr/0040-mutation-testing-ui.md) adds Stryker (`npm run test:mutation`, about 80 minutes, run by hand) over the nine views and dialogs above. The first run scored 65.7% and showed that `SavingsTransferModal`, `BuyInvestmentModal` and `RedeemInvestmentModal` scored 0%, because the view tests replace them with stand-ins. Each now has its own file in `tests/ui/` (65 tests), and the score is 77.0%. The break threshold is 70. `Investments.tsx` (66.7%) and `ChorePanel.tsx` (71.0%) are the weakest. The survivors in `ChorePanel` are almost all the per-kid habit and weekly bonus form, which has no direct tests yet.
+
 ## Phase F: Enforce
 
 | Step | Work | Exit check |
 |---|---|---|
 | F1 | Set coverage thresholds a few points below the measured numbers after B and C, so they stop regressions without blocking work. Raise them as coverage grows. | CI fails when coverage drops below the threshold. |
 | F2 | Add a coverage line to [CONTRIBUTING.md](../CONTRIBUTING.md) and mention `test:coverage` in the feature-test-updates skill. | Docs updated and `check:docs` passes. |
+
+Phase F is in place:
+
+- **F1:** `vitest.config.ts` enforces thresholds (55% lines, 53% statements, 40% branches, 35% functions) and CI runs `Coverage` to enforce thresholds on pull requests and pushes.
+- **F2:** `CONTRIBUTING.md` includes `npm run test:coverage` and `.agents/skills/feature-test-updates/SKILL.md` lists coverage verification in its checklist.
 
 ## Suggested order
 
@@ -88,7 +164,7 @@ Only start this if contributors will change views often. It adds tooling.
 3. C1 and C3 (authorization and ledger safety).
 4. D2, then the rest of C and D.
 5. F1 once the numbers are stable.
-6. Phase E only if UI contributions begin.
+6. Phase E (done) only matters if UI contributions begin, so it came last.
 
 ## Out of scope
 

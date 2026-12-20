@@ -836,4 +836,68 @@ describe('Time Vault interoperability, Insights, History, and Chat', () => {
       savingsCents: 200,
     });
   });
+
+  it('handles concurrent double-deposit, double-withdraw, and double-interest-claim safely', async () => {
+    await fundKid(ava.id, 1500);
+
+    // 1. Concurrent identical double-submit (same clientId) deposits once and returns 201/200.
+    const [depA, depB] = await Promise.all([
+      call('POST', '/api/me/savings/deposit', {
+        as: ava,
+        body: { amountCents: 500, clientId: 'conc-dep-idem-1' },
+      }),
+      call('POST', '/api/me/savings/deposit', {
+        as: ava,
+        body: { amountCents: 500, clientId: 'conc-dep-idem-1' },
+      }),
+    ]);
+    expect([depA.status, depB.status].sort()).toEqual([200, 201]);
+    const postDepIdem = await expectDualLedgerInvariants(ava.id);
+    expect(postDepIdem).toEqual({ balanceCents: 1000, savingsCents: 500 });
+
+    // 2. Competing concurrent deposits with different clientIds when balance only covers one.
+    // Ava has $10.00 balance; two requests try to deposit $7.00 each.
+    const [compA, compB] = await Promise.all([
+      call('POST', '/api/me/savings/deposit', {
+        as: ava,
+        body: { amountCents: 700, clientId: 'conc-dep-comp-A' },
+      }),
+      call('POST', '/api/me/savings/deposit', {
+        as: ava,
+        body: { amountCents: 700, clientId: 'conc-dep-comp-B' },
+      }),
+    ]);
+    expect([compA.status, compB.status].sort()).toEqual([201, 409]);
+    const postComp = await expectDualLedgerInvariants(ava.id);
+    expect(postComp).toEqual({ balanceCents: 300, savingsCents: 1200 });
+
+    // 3. Competing concurrent withdrawals when savings balance only covers one.
+    // Ava has $12.00 savings; two requests try to withdraw $8.00 each.
+    const [wdA, wdB] = await Promise.all([
+      call('POST', '/api/me/savings/withdraw', {
+        as: ava,
+        body: { amountCents: 800, clientId: 'conc-wd-comp-A' },
+      }),
+      call('POST', '/api/me/savings/withdraw', {
+        as: ava,
+        body: { amountCents: 800, clientId: 'conc-wd-comp-B' },
+      }),
+    ]);
+    expect([wdA.status, wdB.status].sort()).toEqual([201, 409]);
+    const postWd = await expectDualLedgerInvariants(ava.id);
+    expect(postWd).toEqual({ balanceCents: 1100, savingsCents: 400 });
+
+    // 4. Competing concurrent interest redemption: exactly one succeeds, other gets 409 nothing_to_redeem.
+    const fifteenDaysAgo = Math.floor(Date.now() / 1000) - 15 * 86_400;
+    await env.DB.prepare('UPDATE savings_ledger SET created_at = ? WHERE kid_id = ?')
+      .bind(fifteenDaysAgo, ava.id)
+      .run();
+
+    const [claimA, claimB] = await Promise.all([
+      call('POST', '/api/me/savings/redeem-interest', { as: ava }),
+      call('POST', '/api/me/savings/redeem-interest', { as: ava }),
+    ]);
+    expect([claimA.status, claimB.status].sort()).toEqual([200, 409]);
+    await expectDualLedgerInvariants(ava.id);
+  });
 });

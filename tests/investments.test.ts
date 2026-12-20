@@ -395,6 +395,52 @@ describe('early cancel, maturity redemption, double-redeem guard, and sibling is
     expect(benInsights.totals.activeCount).toBe(0);
     expect(benInsights.active).toHaveLength(0);
   });
+
+  it('handles concurrent double-buy, double-redeem, and double-cancel with zero race conditions', async () => {
+    await fundKid(ava.id, 1500);
+
+    // 1. Competing concurrent Time Vault buys when balance covers only one ($10 out of $15).
+    const [buyA, buyB] = await Promise.all([
+      call('POST', '/api/me/investments', {
+        as: ava,
+        body: { principalCents: 1000, durationDays: 14, clientId: 'conc-inv-comp-A' },
+      }),
+      call('POST', '/api/me/investments', {
+        as: ava,
+        body: { principalCents: 1000, durationDays: 14, clientId: 'conc-inv-comp-B' },
+      }),
+    ]);
+    expect([buyA.status, buyB.status].sort()).toEqual([201, 409]);
+    await expectLedgerInvariants(ava.id, 0);
+
+    const successfulBuy = buyA.status === 201 ? buyA : buyB;
+    const { id: inv1Id } = (await successfulBuy.json()) as { id: number };
+
+    // 2. Competing concurrent redemption of a matured Time Vault (e.g. kid double-tap or kid + parent).
+    await markInvestmentMatured(inv1Id);
+    const [redA, redB] = await Promise.all([
+      call('POST', `/api/me/investments/${inv1Id}/redeem`, { as: ava }),
+      call('POST', `/api/me/investments/${inv1Id}/redeem`, { as: ava }),
+    ]);
+    expect([redA.status, redB.status].sort()).toEqual([200, 409]);
+    // Principal $10.00 + $0.40 bonus returned -> spendable is $15.40.
+    await expectLedgerInvariants(ava.id, 0);
+
+    // 3. Competing concurrent cancellation of an active Time Vault.
+    const buy2 = await call('POST', '/api/me/investments', {
+      as: ava,
+      body: { principalCents: 500, durationDays: 30, clientId: 'conc-inv-can-1' },
+    });
+    expect(buy2.status).toBe(201);
+    const { id: inv2Id } = (await buy2.json()) as { id: number };
+
+    const [canA, canB] = await Promise.all([
+      call('POST', `/api/me/investments/${inv2Id}/cancel`, { as: ava }),
+      call('POST', `/api/me/investments/${inv2Id}/cancel`, { as: ava }),
+    ]);
+    expect([canA.status, canB.status].sort()).toEqual([200, 409]);
+    await expectLedgerInvariants(ava.id, 0);
+  });
 });
 
 describe('parent View-as-kid parity and audit attribution (ADR 0022, ADR 0005)', () => {

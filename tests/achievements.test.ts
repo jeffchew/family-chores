@@ -1091,4 +1091,173 @@ describe('weekly habit goals, chore badges, and countdown challenges API (ADR 00
     };
     expect(updated.badge.qualifyingTiers).toBeNull();
   });
+
+  it('handles countdown challenge update, archive, and view-as-kid twin routes with full validation', async () => {
+    const createChore = await call('POST', '/api/admin/chores', {
+      as: parent,
+      body: {
+        title: 'Math Homework',
+        valueCents: 50,
+        maxPerPeriod: 1,
+        kind: 'recurring',
+        cadence: { type: 'daily' },
+        kidIds: [ava.id],
+      },
+    });
+    const { id: mathId } = (await createChore.json()) as { id: number };
+
+    const today = localDate(new Date());
+    const yesterday = shiftYmd(today, -1);
+    const endDay = shiftYmd(today, 10);
+
+    // Create challenge
+    const chRes = await call('POST', '/api/admin/challenges', {
+      as: parent,
+      body: {
+        title: 'Math Sprint',
+        description: 'Finish math every day',
+        startsOn: yesterday,
+        endsOn: endDay,
+        targetCount: 2,
+        bonusCents: 150,
+        choreIds: [mathId],
+      },
+    });
+    expect(chRes.status).toBe(201);
+    const { challenge } = (await chRes.json()) as { challenge: { id: number } };
+
+    // Update challenge properties
+    const updateRes = await call('PUT', `/api/admin/challenges/${challenge.id}`, {
+      as: parent,
+      body: {
+        title: 'Math Marathon',
+        description: 'Updated math description',
+        startsOn: yesterday,
+        endsOn: endDay,
+        targetCount: 3,
+        bonusCents: 200,
+        choreIds: [mathId],
+      },
+    });
+    expect(updateRes.status).toBe(200);
+    const updatedCh = (await updateRes.json()) as {
+      challenge: { title: string; targetCount: number; bonusCents: number };
+    };
+    expect(updatedCh.challenge.title).toBe('Math Marathon');
+    expect(updatedCh.challenge.targetCount).toBe(3);
+    expect(updatedCh.challenge.bonusCents).toBe(200);
+
+    // Update validation errors
+    expect(
+      (await call('PUT', `/api/admin/challenges/999999`, { as: parent, body: { title: 'X' } }))
+        .status,
+    ).toBe(404);
+    expect(
+      (await call('PUT', `/api/admin/challenges/invalid`, { as: parent, body: { title: 'X' } }))
+        .status,
+    ).toBe(400);
+    expect(
+      (
+        await call('PUT', `/api/admin/challenges/${challenge.id}`, {
+          as: parent,
+          body: { title: '' },
+        })
+      ).status,
+    ).toBe(400);
+    expect(
+      (
+        await call('PUT', `/api/admin/challenges/${challenge.id}`, {
+          as: parent,
+          body: { choreIds: [999999] },
+        })
+      ).status,
+    ).toBe(400);
+    expect(
+      (
+        await call('POST', '/api/admin/challenges', {
+          as: parent,
+          body: {
+            title: 'Bad',
+            choreIds: [999999],
+            startsOn: today,
+            endsOn: endDay,
+            targetCount: 1,
+          },
+        })
+      ).status,
+    ).toBe(400);
+
+    // List challenges with includeArchived query parameter
+    const listBefore = (await (
+      await call('GET', '/api/admin/challenges?includeArchived=1', { as: parent })
+    ).json()) as {
+      challenges: { id: number; archived: boolean }[];
+    };
+    expect(listBefore.challenges.some((c) => c.id === challenge.id && !c.archived)).toBe(true);
+
+    // Parent View-as-kid GET summary
+    const kidSumm = await call('GET', `/api/admin/kids/${ava.id}/achievements`, { as: parent });
+    expect(kidSumm.status).toBe(200);
+
+    // Parent View-as-kid 404 for unknown kid
+    expect((await call('GET', `/api/admin/kids/999999/achievements`, { as: parent })).status).toBe(
+      404,
+    );
+    expect(
+      (
+        await call('POST', `/api/admin/kids/999999/achievements/claim-habit-week`, {
+          as: parent,
+          body: { templateId: mathId, weekStart: today },
+        })
+      ).status,
+    ).toBe(404);
+    expect(
+      (
+        await call('POST', `/api/admin/kids/999999/achievements/claim-habit-month`, {
+          as: parent,
+          body: { templateId: mathId, monthKey: '2026-12' },
+        })
+      ).status,
+    ).toBe(404);
+    expect(
+      (await call('POST', `/api/admin/kids/999999/achievements/claim-badge/1`, { as: parent }))
+        .status,
+    ).toBe(404);
+    expect(
+      (
+        await call('POST', `/api/admin/kids/999999/achievements/claim-challenge/${challenge.id}`, {
+          as: parent,
+        })
+      ).status,
+    ).toBe(404);
+
+    // Seed submissions and claim challenge via parent View-as-kid twin route
+    await seedApprovedChoreDay({ templateId: mathId, kidId: ava.id, day: yesterday });
+    await seedApprovedChoreDay({ templateId: mathId, kidId: ava.id, day: today });
+    await seedApprovedChoreDay({ templateId: mathId, kidId: ava.id, day: shiftYmd(today, 1) });
+
+    const parentClaim = await call(
+      'POST',
+      `/api/admin/kids/${ava.id}/achievements/claim-challenge/${challenge.id}`,
+      { as: parent },
+    );
+    expect(parentClaim.status).toBe(200);
+    expect(await parentClaim.json()).toMatchObject({ ok: true, bonusCents: 200 });
+
+    // Archive challenge
+    const archRes = await call('POST', `/api/admin/challenges/${challenge.id}/archive`, {
+      as: parent,
+    });
+    expect(archRes.status).toBe(200);
+    expect(
+      (await call('POST', `/api/admin/challenges/999999/archive`, { as: parent })).status,
+    ).toBe(404);
+    expect(
+      (await call('POST', `/api/admin/chore-badges/999999/archive`, { as: parent })).status,
+    ).toBe(404);
+    expect(
+      (await call('PUT', `/api/admin/chore-badges/999999`, { as: parent, body: { title: 'X' } }))
+        .status,
+    ).toBe(404);
+  });
 });

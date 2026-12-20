@@ -1,0 +1,22 @@
+// TypeScript settings for the tests of browser modules in src/web. Type checking only (noEmit).
+// Why a second config: these tests import code that uses browser types (Audio, IndexedDB,
+// navigator, window), so they need the DOM lib. Adding DOM to tests/tsconfig.json would clash with
+// the Worker types the Worker tests rely on, so the two are kept apart. The tests still run in
+// workerd, with the browser parts stubbed (see the notes at the top of each test).
+{
+  "compilerOptions": {
+    "target": "ES2022",
+    "lib": ["ES2022", "DOM", "DOM.Iterable"],
+    "module": "ESNext",
+    "moduleResolution": "bundler",
+    "jsx": "react-jsx",
+    "strict": true,
+    "noUncheckedIndexedAccess": true,
+    "noEmit": true,
+    "skipLibCheck": true,
+    "isolatedModules": true,
+    "types": []
+  },
+  // Imported source files are type-checked through the tests' own imports.
+  "include": ["./**/*.ts"]
+}

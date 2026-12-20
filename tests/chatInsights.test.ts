@@ -500,5 +500,67 @@ describe('kid chat logging and parent Chat insights routes', () => {
       as: parent,
     });
     expect(badTopic.status).toBe(400);
+
+    const badKidDigest = await sendReq({
+      method: 'POST',
+      path: '/api/admin/chat-insights/digest',
+      as: parent,
+      body: { days: '30', kidId: -5 },
+    });
+    expect(badKidDigest.status).toBe(400);
+
+    const badPruneDays = await sendReq({
+      method: 'DELETE',
+      path: '/api/admin/chat-insights/logs?olderThanDays=9999',
+      as: parent,
+    });
+    expect(badPruneDays.status).toBe(400);
+
+    const negPruneDays = await sendReq({
+      method: 'DELETE',
+      path: '/api/admin/chat-insights/logs?olderThanDays=-1',
+      as: parent,
+    });
+    expect(negPruneDays.status).toBe(400);
+  });
+
+  it('maps Gemini digest rate-limit to 429 and other failures to 502', async () => {
+    await recordKidChatLog(env.DB, {
+      kidId: ana.id,
+      conversationId: 'c-err',
+      turnIndex: 1,
+      promptText: 'Can I afford movie night?',
+      replyText: 'Yes.',
+      usedStarter: false,
+      toolsUsed: [],
+      topic: 'rewards',
+      status: 'ok',
+      toolRounds: 0,
+      latencyMs: 200,
+    });
+
+    const { fetcher: rlFetcher } = scriptedGemini([new Response('Rate limit', { status: 429 })]);
+    const rlRes = await sendReq({
+      method: 'POST',
+      path: '/api/admin/chat-insights/digest',
+      as: parent,
+      apiKey: 'test-key',
+      fetcher: rlFetcher,
+      body: { days: '30' },
+    });
+    expect(rlRes.status).toBe(429);
+    expect(await rlRes.json()).toEqual({ error: 'chat_rate_limited' });
+
+    const { fetcher: errFetcher } = scriptedGemini([new Response('Server error', { status: 500 })]);
+    const errRes = await sendReq({
+      method: 'POST',
+      path: '/api/admin/chat-insights/digest',
+      as: parent,
+      apiKey: 'test-key',
+      fetcher: errFetcher,
+      body: { days: '30' },
+    });
+    expect(errRes.status).toBe(502);
+    expect(await errRes.json()).toEqual({ error: 'chat_failed' });
   });
 });
