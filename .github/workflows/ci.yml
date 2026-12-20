@@ -68,7 +68,9 @@ jobs:
             echo '### Coverage report'
             echo
             echo '```text'
-            sed -n '/Coverage report from istanbul/,$p' coverage.txt
+            # Vitest colors the heading with an escape code between "from" and "istanbul", so match
+            # the shorter text and strip the color codes from the table.
+            sed -n '/Coverage report from/,$p' coverage.txt | sed 's/\x1b\[[0-9;]*m//g'
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
           exit "$status"
