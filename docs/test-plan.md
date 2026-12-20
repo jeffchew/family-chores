@@ -4,9 +4,9 @@ Status: **Complete** (phases A to F, 2026-12-19). A staged plan to measure and c
 
 ## Where we are
 
-- 55 Vitest files (1,664 tests) run inside the real Workers runtime (workerd) against a local D1 built from the real migrations.
+- 54 Vitest files (1,657 tests) run inside the real Workers runtime (workerd) against a local D1 built from the real migrations.
 - 9 more Vitest files (552 tests) render the main React views and their money dialogs in happy-dom as a second Vitest project (Phase E, [ADR 0039](adr/0039-browser-ui-tests.md)). `npm run test:mutation` checks how well they catch changes to those views (77.0%, [ADR 0040](adr/0040-mutation-testing-ui.md)).
-- 9 Playwright files cover sign-in, the family flow, offline queue, PWA recovery, achievements, the assistant, parent adjustments, Savings and Time Vaults, and axe accessibility, on desktop and mobile viewports.
+- 8 Playwright spec files cover sign-in, the family flow, offline queue, PWA recovery, achievements, the assistant, parent adjustments, Savings and Time Vaults, and axe accessibility, on desktop and mobile viewports.
 - Strong: ledger, rewards, redemptions, transfers, recurrence, authorization matrix, sessions and push.
 - Measured: `npm run test:coverage` reports coverage with the Istanbul provider. The baseline is recorded under Phase A.
 - Thin: browser-only code. The logic modules `api.ts`, `offlineSync.ts`, `offlineStore.ts`, `sounds.ts`, `swRecovery.ts` and `useStaleRefresh.ts` now have direct tests (Phase B). Five views have direct tests (Phase E): `Home.tsx`, `ChorePanel.tsx`, `ChallengesAndBadges.tsx`, `Shop.tsx` and `Investments.tsx`, with the dialogs they open. The other views, `App.tsx` and other components still have none.
@@ -124,6 +124,11 @@ The scripts decide whether a self-hoster's setup works, so they deserve tests ev
 |---|---|---|
 | D1 | Export the pure helpers from `scripts/wrangler-config.js`, `configure-android.js` and `bootstrap-parent.js` (argument parsing, placeholder detection, file rewriting). Test them in a temp folder. | New `tests/scripts.test.ts` passes. |
 | D2 | Test the template export helpers in `scripts/sync-template.js`: `isExcluded`, `scrubText`, `rewriteReadmeLinks`, `templateWranglerToml`, `templatePackageJson`, `findForbidden`. **Private repo only:** list the new test file in `EXCLUDED_FILES` in `sync-template.js` so the public template does not ship a test for a script it does not contain. | Test passes here, and a `sync:template --dry-run` shows the test file is not exported. |
+
+Phase D is done.
+
+- **D1:** `tests/scripts.test.ts` covers the `wrangler-config`, `configure-android` and `bootstrap-parent` helpers.
+- **D2:** `tests/syncTemplate.test.ts` covers the `sync-template.js` export helpers. It exists only in the private repo, which is the only one that has `sync-template.js`, and `isExcluded` is asserted to exclude it from the template export.
 
 ## Phase E: Browser UI tests (larger, optional)
 
