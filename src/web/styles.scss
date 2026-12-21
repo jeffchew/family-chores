@@ -1347,6 +1347,11 @@ body {
   gap: $spacing-02;
 }
 
+// Parent Insights goal card (ADR 0041). The progress bar needs a width because its row wraps.
+.goal-insight-row .invest-insight-copy {
+  inline-size: min(100%, 24rem);
+}
+
 .invest-switcher {
   max-inline-size: 24rem;
 }
@@ -1755,6 +1760,51 @@ body {
   flex-direction: column;
   gap: $spacing-05;
   margin-block-end: $spacing-06;
+}
+
+// Weekly goal card on kid Home (ADR 0041 section 5a).
+.goal-nudge-tile {
+  display: flex;
+  flex-direction: column;
+  gap: $spacing-04;
+  margin-block-end: $spacing-05;
+  border-inline-start: $spacing-02 solid var(--cds-interactive);
+}
+
+.goal-nudge-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: $spacing-03;
+}
+
+.goal-nudge-title {
+  @include type-style('heading-02');
+
+  display: flex;
+  align-items: center;
+  gap: $spacing-03;
+  margin: 0;
+}
+
+.goal-nudge-text {
+  @include type-style('body-02');
+
+  margin: 0;
+}
+
+.goal-nudge-extra {
+  @include type-style('body-compact-01');
+
+  margin: 0;
+  color: var(--cds-text-secondary);
+}
+
+.goal-nudge-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: $spacing-03;
 }
 
 .claim-ready-tile {
@@ -2382,4 +2432,370 @@ body {
 
   margin-block: $spacing-02 0;
   color: var(--cds-text-secondary);
+}
+
+// --- Kid Savings Goals: Goal pane and dialog (ADR 0041) ---
+
+.goal-progress-tile {
+  display: flex;
+  flex-direction: column;
+  gap: $spacing-04;
+}
+
+.goal-ring-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: $spacing-05;
+}
+
+.goal-ring-wrap {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  inline-size: 5.5rem;
+  block-size: 5.5rem;
+}
+
+.goal-ring {
+  inline-size: 100%;
+  block-size: 100%;
+}
+
+.goal-ring-pct {
+  position: absolute;
+  font-size: 1rem;
+  font-weight: 600;
+  color: var(--cds-text-primary);
+}
+
+.goal-ring-info {
+  display: flex;
+  flex-direction: column;
+  gap: $spacing-02;
+  min-inline-size: 0;
+}
+
+.goal-ring-title {
+  margin: 0;
+  font-size: 1.125rem;
+  font-weight: 600;
+}
+
+.goal-ring-amounts {
+  color: var(--cds-text-secondary);
+  font-size: 0.875rem;
+}
+
+.goal-chip-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: $spacing-03;
+}
+
+.goal-headline {
+  margin: 0;
+  font-size: 0.9375rem;
+  line-height: 1.5;
+}
+
+// The chart's SVG is sized by script, so the wrapper clips it to the tile and lets the tile's width
+// win. Without it a too-wide SVG spills past the right edge of the card on a phone.
+.goal-chart-wrap {
+  inline-size: 100%;
+  min-inline-size: 0;
+  overflow: hidden;
+}
+
+// Chart key. Each swatch is colored with the same palette value the chart line uses.
+.goal-chart-key {
+  @include type-style('label-01');
+
+  display: flex;
+  flex-wrap: wrap;
+  gap: $spacing-02 $spacing-05;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  color: var(--cds-text-secondary);
+
+  li {
+    display: inline-flex;
+    align-items: center;
+    gap: $spacing-03;
+  }
+}
+
+.goal-chart-swatch {
+  flex-shrink: 0;
+  inline-size: $spacing-06;
+  block-size: 0;
+  border-block-start: 2px solid var(--goal-swatch);
+}
+
+.goal-chart-swatch-dotted {
+  border-block-start-style: dotted;
+}
+
+.goal-chart-swatch-band {
+  block-size: $spacing-04;
+  border-block-start: 0;
+  background: var(--goal-swatch);
+  opacity: 0.4;
+}
+
+// Goal set / edit dialog.
+.goal-dialog-body {
+  display: flex;
+  flex-direction: column;
+  gap: $spacing-05;
+}
+
+.goal-dialog-error {
+  margin-block-end: $spacing-03;
+}
+
+.goal-dialog-kind {
+  margin: 0;
+  padding: 0;
+  border: 0;
+
+  legend {
+    margin-block-end: $spacing-03;
+  }
+}
+
+.goal-dialog-field {
+  display: flex;
+  flex-direction: column;
+  gap: $spacing-03;
+}
+
+.goal-amount-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: $spacing-02;
+
+  .cds--btn {
+    flex: 1 1 auto;
+    min-inline-size: 4rem;
+    max-inline-size: none;
+    padding-inline: $spacing-03;
+  }
+}
+
+.goal-reward-list {
+  display: flex;
+  flex-direction: column;
+  gap: $spacing-02;
+}
+
+.goal-reward-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: $spacing-03;
+  padding: $spacing-03 $spacing-04;
+  border: 1px solid var(--cds-border-subtle-01);
+  border-radius: 2px;
+  background: transparent;
+  color: var(--cds-text-primary);
+  cursor: pointer;
+  text-align: start;
+  transition: background 100ms ease;
+
+  &:hover {
+    background: var(--cds-layer-hover-01);
+  }
+
+  &--selected {
+    border-color: var(--cds-interactive);
+    background: var(--cds-highlight);
+  }
+
+  &:disabled {
+    cursor: default;
+    opacity: 0.7;
+  }
+}
+
+.goal-reward-title {
+  flex: 1 1 auto;
+  font-size: 0.875rem;
+  font-weight: 600;
+  min-inline-size: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.goal-reward-price {
+  display: flex;
+  align-items: center;
+  flex-shrink: 0;
+  gap: $spacing-02;
+  font-size: 0.875rem;
+}
+
+.goal-reward-tag {
+  flex-shrink: 0;
+}
+
+.goal-date-hint {
+  margin-block-start: $spacing-01;
+}
+
+// --- What-if panel (ADR 0041 step 5) ---
+
+// Slider and select fields in the what-if panel.
+.goal-whatif-fields {
+  display: flex;
+  flex-direction: column;
+  gap: $spacing-06;
+  margin-block: $spacing-05;
+  min-inline-size: 0;
+
+  // Carbon gives each slider a 200px minimum plus 1rem gaps, a row that is wider than a phone
+  // screen and pushes the value box off the edge. Let the track shrink and tighten the gaps; the
+  // range labels and the value box keep their size, so the track takes up the slack. The row
+  // fills its field (Carbon's form item aligns to the start, so without the minimum it would
+  // shrink to its contents and the track would vanish).
+  .cds--form-item {
+    min-inline-size: 0;
+  }
+
+  .cds--slider-container {
+    gap: $spacing-04;
+    inline-size: 100%;
+    min-inline-size: 0;
+  }
+
+  .cds--slider {
+    min-inline-size: 0;
+  }
+
+  .cds--slider-text-input-wrapper {
+    flex-shrink: 0;
+  }
+
+  // On wide screens a row would stretch across the whole tile. Cap every row at one width, and
+  // give the range labels one width so the tracks and value boxes line up from row to row.
+  @include breakpoint-up('md') {
+    > * {
+      inline-size: 100%;
+      max-inline-size: 40rem;
+    }
+
+    .cds--slider__range-label {
+      min-inline-size: 3.5rem;
+    }
+
+    .cds--select {
+      inline-size: 100%;
+    }
+  }
+}
+
+// A slider with a hint line under it.
+.goal-whatif-field {
+  display: flex;
+  flex-direction: column;
+  gap: $spacing-02;
+  min-inline-size: 0;
+}
+
+// "You are currently spending ..." line and its reset button.
+.goal-whatif-hint {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: $spacing-02 $spacing-04;
+}
+
+// Over-budget notice, right under the readout. It is a Carbon warning notification, so its text
+// keeps Carbon's contrast (plain warning-yellow text is unreadable on a white tile). Carbon caps a
+// notification's width for small screens; this one fills the tile like the sentence below it.
+.goal-whatif-over-budget {
+  inline-size: 100%;
+  max-inline-size: none;
+  margin-block-start: $spacing-05;
+}
+
+// Goal readout, right under the title: a one-line label, the large day count (red when off
+// target), the date, then the status tag and the N-days-sooner chip.
+.goal-whatif-result {
+  display: flex;
+  flex-direction: column;
+  gap: $spacing-02;
+  padding-block-start: $spacing-03;
+}
+
+.goal-whatif-result-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: $spacing-03;
+}
+
+.goal-whatif-days {
+  @include type-style('productive-heading-07');
+
+  color: var(--cds-text-primary);
+}
+
+.goal-whatif-days-off {
+  color: var(--cds-support-error);
+}
+
+.goal-whatif-date {
+  @include type-style('body-01');
+
+  color: var(--cds-text-secondary);
+}
+
+.goal-whatif-delta {
+  flex-shrink: 0;
+}
+
+// --- Lever cards (ADR 0041 step 5) ---
+// One plain sentence that says what the sliders add up to.
+// It is a Carbon info notification; like the over-budget notice it fills the tile.
+.goal-whatif-summary {
+  inline-size: 100%;
+  max-inline-size: none;
+}
+
+// --- Ideas list (ADR 0041 step 5): advice to read, so nothing here is tappable ---
+
+.goal-lever-list {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.goal-lever-card {
+  display: flex;
+  align-items: center;
+  gap: $spacing-04;
+  padding: $spacing-04 $spacing-05;
+  background: var(--cds-layer-02);
+  color: var(--cds-text-primary);
+}
+
+.goal-lever-icon {
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  color: var(--cds-interactive);
+}
+
+.goal-lever-text {
+  @include type-style('body-01');
+
+  flex: 1;
+  min-inline-size: 0;
 }

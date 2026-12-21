@@ -6,18 +6,28 @@
 
 import { useEffect, useMemo, useState } from 'react';
 import type { EChartsCoreOption } from 'echarts/core';
-import { InlineLoading, InlineNotification, Select, SelectItem, Tag, Tile } from '@carbon/react';
+import {
+  InlineLoading,
+  InlineNotification,
+  ProgressBar,
+  Select,
+  SelectItem,
+  Tag,
+  Tile,
+} from '@carbon/react';
 import {
   getKidInvestmentInsights,
   getParentInvestmentInsights,
   type InvestmentDurationBreakdown,
   type InvestmentInsightItem,
   type KidInvestmentInsights,
+  type ParentGoalInsight,
+  type ParentGoalSummary,
   type ParentInvestmentInsights,
 } from '../api';
 import { Avatar } from '../Avatar';
 import { EChart, type AppCarbonTheme } from '../components/EChart';
-import { formatDollars } from '../format';
+import { formatDate, formatDollars } from '../format';
 import { formatMaturityDateTime, formatShortEpochDate } from '../investments';
 import type { PreviewKid } from './ViewAsKid';
 
@@ -132,6 +142,97 @@ function InvestmentInsightRow({
           </Tag>
         )}
       </div>
+    </div>
+  );
+}
+
+const GOAL_STATUS_LABEL: Record<ParentGoalSummary['status'], string> = {
+  reached: 'Reached',
+  ahead: 'Ahead of pace',
+  on_track: 'On track',
+  behind: 'Behind',
+};
+
+const GOAL_STATUS_TAG_TYPE: Record<ParentGoalSummary['status'], 'green' | 'teal' | 'blue' | 'red'> =
+  {
+    reached: 'green',
+    ahead: 'teal',
+    on_track: 'blue',
+    behind: 'red',
+  };
+
+/** One line under the progress bar: the target date and where the kid's usual pace lands. */
+function goalDateLine(goal: ParentGoalSummary): string {
+  const target = `Goal date ${formatDate(goal.targetDate)}`;
+  if (goal.reached) return target;
+  return goal.projectedDate
+    ? `${target} · At their pace: ${formatDate(goal.projectedDate)}`
+    : `${target} · Not at their current pace`;
+}
+
+/** Read-only goal card for one kid. Parents change a goal only through View as kid (ADR 0041). */
+function ParentGoalCard({ entry }: { entry: ParentGoalInsight }) {
+  const { goal } = entry;
+  return (
+    <div className="invest-insight-row goal-insight-row">
+      <div className="invest-insight-main">
+        <Avatar
+          person={{
+            id: entry.kidId,
+            displayName: entry.kidName,
+            avatarVersion: entry.kidAvatarVersion,
+          }}
+          size="sm"
+        />
+        <div className="invest-insight-copy">
+          <div className="invest-insight-title">
+            {entry.kidName}
+            {goal ? ` · ${goal.title}` : ''}
+          </div>
+          {goal ? (
+            <>
+              <ProgressBar
+                className="goal-insight-progress"
+                label={`${formatDollars(goal.countedCents)} of ${formatDollars(goal.targetCents)}`}
+                value={Math.min(goal.countedCents, goal.targetCents)}
+                max={goal.targetCents}
+                size="small"
+              />
+              <div className="chore-meta">{goalDateLine(goal)}</div>
+              {goal.status === 'behind' && goal.gapCents > 0 && (
+                <div className="chore-meta">
+                  {formatDollars(goal.gapCents)} short by the goal date at their current pace
+                </div>
+              )}
+              {goal.kind === 'reward' && goal.rewardOffered === false && (
+                <div className="chore-meta">
+                  This reward has left the shop, so the goal now uses its saved price.
+                </div>
+              )}
+              {goal.confidence === 'low' && <div className="chore-meta">Early estimate</div>}
+            </>
+          ) : (
+            <div className="chore-meta">No active goal</div>
+          )}
+        </div>
+      </div>
+      {goal && (
+        <div className="invest-insight-tags">
+          <Tag size="sm" type={GOAL_STATUS_TAG_TYPE[goal.status]}>
+            {GOAL_STATUS_LABEL[goal.status]}
+          </Tag>
+          {goal.purchase === 'pending' && (
+            <Tag size="sm" type="gray">
+              Waiting for a parent
+            </Tag>
+          )}
+          {goal.purchase === 'approved' && (
+            <Tag size="sm" type="green">
+              Bought
+            </Tag>
+          )}
+        </div>
+      )}
     </div>
   );
 }
@@ -332,6 +433,22 @@ export function ParentInvestmentInsightsTab({
           </div>
 
           <div className="insights-charts-grid">
+            <Tile className="insights-chart-tile">
+              <div className="insights-tile-head">
+                <h2>Savings goals</h2>
+                <span className="chore-meta">Read only. Change a goal with View as kid.</span>
+              </div>
+              {data.goals.length === 0 ? (
+                <p className="chore-meta">No active kids yet.</p>
+              ) : (
+                <div className="invest-insight-list">
+                  {data.goals.map((entry) => (
+                    <ParentGoalCard key={entry.kidId} entry={entry} />
+                  ))}
+                </div>
+              )}
+            </Tile>
+
             <Tile className="insights-chart-tile">
               <div className="insights-tile-head">
                 <h2>Spendable vs. Savings vs. Time Vaults</h2>

@@ -4,9 +4,9 @@ Status: **Complete** (phases A to F, 2026-12-19). A staged plan to measure and c
 
 ## Where we are
 
-- 54 Vitest files (1,657 tests) run inside the real Workers runtime (workerd) against a local D1 built from the real migrations.
-- 9 more Vitest files (552 tests) render the main React views and their money dialogs in happy-dom as a second Vitest project (Phase E, [ADR 0039](adr/0039-browser-ui-tests.md)). `npm run test:mutation` checks how well they catch changes to those views (77.0%, [ADR 0040](adr/0040-mutation-testing-ui.md)).
-- 8 Playwright spec files cover sign-in, the family flow, offline queue, PWA recovery, achievements, the assistant, parent adjustments, Savings and Time Vaults, and axe accessibility, on desktop and mobile viewports.
+- 60 Vitest files (1,867 tests) run inside the real Workers runtime (workerd) against a local D1 built from the real migrations. Four of them cover savings goals ([ADR 0041](adr/0041-savings-goals-and-forecast.md)). `tests/goals.test.ts` (29 tests) covers amount and reward goals, completing and cancelling, sibling isolation, the parent "View as kid" routes, and the no-ledger-write invariant. `tests/goalPlanner.test.ts` (53 tests) pins the forecast to the cent and checks that the Worker and web copies of the planner give the same answers and are the same code. `tests/goalNudge.test.ts` (28 tests) covers the weekly Home card states and routes. `tests/goalInsights.test.ts` (8 tests) covers the parent goal card. The goal routes are also in the generated authorization matrix, because that test reads the route table, and `tests/ledgerInvariants.test.ts` runs one goal action (set, read, edit, complete or cancel, as the kid or the parent) after every random money step and checks that no ledger row or cached balance changed.
+- 13 more Vitest files (662 tests) render the main React views and their money dialogs in happy-dom as a second Vitest project (Phase E, [ADR 0039](adr/0039-browser-ui-tests.md)). They include the goal views: `GoalPane`, `GoalSetDialog`, `KidHomeGoalCard` and the Parent Insights goal tile. `npm run test:mutation` checks how well they catch changes to those views (77.0%, [ADR 0040](adr/0040-mutation-testing-ui.md)).
+- 9 Playwright spec files cover sign-in, the family flow, offline queue, PWA recovery, achievements, the assistant, parent adjustments, Savings and Time Vaults, savings goals (`e2e/goals.spec.ts`), and axe accessibility, on desktop and mobile viewports.
 - Strong: ledger, rewards, redemptions, transfers, recurrence, authorization matrix, sessions and push.
 - Measured: `npm run test:coverage` reports coverage with the Istanbul provider. The baseline is recorded under Phase A.
 - Thin: browser-only code. The logic modules `api.ts`, `offlineSync.ts`, `offlineStore.ts`, `sounds.ts`, `swRecovery.ts` and `useStaleRefresh.ts` now have direct tests (Phase B). Five views have direct tests (Phase E): `Home.tsx`, `ChorePanel.tsx`, `ChallengesAndBadges.tsx`, `Shop.tsx` and `Investments.tsx`, with the dialogs they open. The other views, `App.tsx` and other components still have none.
@@ -161,6 +161,12 @@ Phase F is in place:
 
 - **F1:** `vitest.config.ts` enforces thresholds (55% lines, 53% statements, 40% branches, 35% functions) and CI runs `Coverage` to enforce thresholds on pull requests and pushes.
 - **F2:** `CONTRIBUTING.md` includes `npm run test:coverage` and `.agents/skills/feature-test-updates/SKILL.md` lists coverage verification in its checklist.
+
+## Known flaky tests
+
+None currently open.
+
+- **Resolved (2026-12-21): savings-goal 1-second boundary flake.** Recorded 2026-12-20 during ADR 0041 step 8 (`tests/goalNudge.test.ts`, "points to chores when there is no Spendable left to save" returning `too_big` instead of `no_spendable`, and `tests/goalInsights.test.ts`, "shows title, progress, status and projected date for a kid with a goal" returning `ahead` instead of `behind`). Root cause: `buildPlannerInputs` in `src/worker/repositories/goals.ts` bounded its 8-week history SQL queries with `created_at < opts.nowAt` instead of the start of the current household week (`nyMidnightEpoch(mondayOfWeek(opts.todayYmd))`). Whenever the Unix second ticked between a test's `fundKid`/`deposit` and its read (especially under Istanbul coverage or busy CPU), current-week rows leaked into the 8-week history. Fixed by bounding all 8-week history queries to `[eightWeeksAgo, currentWeekStart)` and bucketing weeks Mon–Sun relative to `eightWeeksAgo`, with a deterministic regression test in `tests/goals.test.ts`.
 
 ## Suggested order
 

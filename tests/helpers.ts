@@ -47,6 +47,7 @@ export async function resetAuthTables(): Promise<void> {
     env.DB.prepare('DELETE FROM savings_ledger'),
     env.DB.prepare('DELETE FROM point_ledger'),
     env.DB.prepare('DELETE FROM investments'),
+    env.DB.prepare('DELETE FROM savings_goals'),
     env.DB.prepare('DELETE FROM bonus_requests'),
     env.DB.prepare('DELETE FROM transfers'),
     env.DB.prepare('DELETE FROM adjustments'),

@@ -1,0 +1,108 @@
+# Release publisher (ADR 0043). Triggered by a tag push matching `v[0-9]*`. Verifies that CI is
+# green on the tagged commit, then creates the GitHub Release with generated notes.
+#
+# It only publishes notes. It deploys nothing: a household deploys from its own repository.
+# Fails closed: if any check fails, no GitHub Release is created.
+name: release
+
+on:
+  push:
+    tags:
+      - 'v[0-9]*'
+
+permissions:
+  contents: write # needed to create the release
+  actions: read # gate 3 reads the ci workflow runs and jobs
+
+jobs:
+  gate-and-publish:
+    # Repositories made from this template inherit this file. Their own tags are not releases of
+    # the template, so the job runs only in the template repository.
+    if: github.repository == 'jeffchew/family-chores'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      # Full history and tags: the notes need the previous tag and the annotated tag message.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          fetch-tags: true
+
+      # --- Gate 1: tag name ---
+      - name: Validate tag format (vMAJOR.MINOR.PATCH)
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          if ! echo "$TAG" | grep -qE '^v[0-9]+\.[0-9]+\.[0-9]+$'; then
+            echo "::error::Tag '$TAG' is not vMAJOR.MINOR.PATCH. Aborting." >&2
+            exit 1
+          fi
+
+      # --- Gate 2: tagged commit is on main ---
+      - name: Tagged commit must be on main
+        env:
+          TAG_SHA: ${{ github.sha }}
+        run: |
+          git fetch origin main
+          if ! git merge-base --is-ancestor "$TAG_SHA" origin/main; then
+            echo "::error::Tagged commit $TAG_SHA is not on main. Aborting." >&2
+            exit 1
+          fi
+
+      # --- Gate 3: CI passed on this exact commit ---
+      - name: Require green CI on the tagged commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG_SHA: ${{ github.sha }}
+          REPO: ${{ github.repository }}
+        run: |
+          # Latest push run of the ci workflow for the tagged commit. Pull request runs are ignored.
+          RUN=$(gh api "repos/$REPO/actions/workflows/ci.yml/runs?head_sha=$TAG_SHA&event=push&per_page=1" \
+            --jq '.workflow_runs[0] // empty | {status:.status,conclusion:.conclusion,id:.id}')
+          if [ -z "$RUN" ]; then
+            echo "::error::No ci run found for $TAG_SHA. A docs-only commit has none: tag the last code commit instead." >&2
+            exit 1
+          fi
+
+          STATUS=$(echo "$RUN" | jq -r '.status')
+          CONCLUSION=$(echo "$RUN" | jq -r '.conclusion')
+          echo "ci run on $TAG_SHA: status=$STATUS conclusion=$CONCLUSION"
+          if [ "$STATUS" != "completed" ]; then
+            echo "::error::CI is not complete on $TAG_SHA (status=$STATUS). Wait for it to finish." >&2
+            exit 1
+          fi
+          if [ "$CONCLUSION" != "success" ]; then
+            echo "::error::CI did not succeed on $TAG_SHA (conclusion=$CONCLUSION). Fix the failures first." >&2
+            exit 1
+          fi
+
+          # A skipped job is not success.
+          RUN_ID=$(echo "$RUN" | jq -r '.id')
+          for JOB in check e2e secrets; do
+            JOB_CONCLUSION=$(gh api "repos/$REPO/actions/runs/$RUN_ID/jobs" \
+              --jq ".jobs[] | select(.name == \"$JOB\") | .conclusion" | head -1)
+            echo "job '$JOB': conclusion=$JOB_CONCLUSION"
+            if [ "$JOB_CONCLUSION" != "success" ]; then
+              echo "::error::Required CI job '$JOB' did not succeed (conclusion=$JOB_CONCLUSION)." >&2
+              exit 1
+            fi
+          done
+
+      # --- Generate release notes ---
+      - name: Generate release notes
+        env:
+          TAG: ${{ github.ref_name }}
+          REPO: ${{ github.repository }}
+        # The script uses only Node built-ins and git, both on the runner, so no npm install.
+        run: node scripts/release-notes.js --tag "$TAG" --repo "$REPO" --out "$RUNNER_TEMP/release-notes.md"
+
+      # --- Create the GitHub Release ---
+      - name: Create GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          gh release create "$TAG" \
+            --verify-tag \
+            --title "$TAG" \
+            --notes-file "$RUNNER_TEMP/release-notes.md"

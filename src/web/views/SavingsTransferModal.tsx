@@ -4,7 +4,8 @@
 // offer the same kid-friendly quick-select chips ($1, $5, $10, $20, All) plus a Custom dollar
 // input, idempotent clientId retries, and live balance & Monday interest previews based on the
 // kid's time-weighted Mon–Sun average Savings balance.
-// Run by: Investments.tsx (Savings pane).
+// Run by: Investments.tsx (Savings pane) and KidHomeGoalCard.tsx (the weekly goal card, which
+// fills in an amount through `suggestedCents`).
 
 import { useMemo, useRef, useState } from 'react';
 import { Button, InlineNotification, Modal, TextInput } from '@carbon/react';
@@ -43,6 +44,11 @@ interface SavingsTransferModalProps {
   nextPayoutAt: number;
   /** Current server-aligned UTC epoch second. */
   nowSec: number;
+  /**
+   * An amount to start with (the weekly goal card, ADR 0041). A preset chip when it matches one,
+   * otherwise the Custom field. Capped at what the kid can move. The kid can change it.
+   */
+  suggestedCents?: number;
   /** Set when a parent is previewing this kid (ADR 0022). */
   preview?: PreviewKid;
   onClose: () => void;
@@ -77,6 +83,7 @@ export function SavingsTransferModal({
   currentWeekStart,
   nextPayoutAt,
   nowSec,
+  suggestedCents,
   preview,
   onClose,
   onDone,
@@ -85,7 +92,14 @@ export function SavingsTransferModal({
   const maxSourceCents = isDeposit ? availableCents : savingsCents;
   const maxAllowedCents = Math.min(maxSourceCents, SAVINGS_MAX_TRANSFER_CENTS);
 
+  const suggested = Math.min(Math.max(0, Math.trunc(suggestedCents ?? 0)), maxAllowedCents);
+
   const initialSelection = useMemo<{ kind: ChoiceKind; presetCents: number }>(() => {
+    if (suggested > 0) {
+      return (SAVINGS_TRANSFER_PRESETS_CENTS as readonly number[]).includes(suggested)
+        ? { kind: 'preset', presetCents: suggested }
+        : { kind: 'custom', presetCents: 0 };
+    }
     const firstAffordable = SAVINGS_TRANSFER_PRESETS_CENTS.find((c) => c <= maxAllowedCents);
     if (firstAffordable !== undefined) {
       return { kind: 'preset', presetCents: firstAffordable };
@@ -94,11 +108,13 @@ export function SavingsTransferModal({
       return { kind: 'all', presetCents: maxAllowedCents };
     }
     return { kind: 'custom', presetCents: 0 };
-  }, [maxAllowedCents]);
+  }, [maxAllowedCents, suggested]);
 
   const [choiceKind, setChoiceKind] = useState<ChoiceKind>(initialSelection.kind);
   const [presetCents, setPresetCents] = useState<number>(initialSelection.presetCents);
-  const [customInput, setCustomInput] = useState('');
+  const [customInput, setCustomInput] = useState(() =>
+    initialSelection.kind === 'custom' && suggested > 0 ? (suggested / 100).toFixed(2) : '',
+  );
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   // One idempotency key per distinct choice so double-taps or network retries never apply twice.

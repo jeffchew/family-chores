@@ -1,6 +1,6 @@
 # Light CI backstop (ADR 0004, ADR 0006). Local hooks are the real gate; this repeats them
 # so a skipped or missing hook cannot reach main unnoticed. Deploys are not done here:
-# Cloudflare Workers Builds deploys on push to main.
+# Cloudflare Workers Builds handles them (ADR 0004). See docs/runbook.md section 4.
 name: ci
 
 # Run on pushes to main and on pull requests. Pushes skip docs-only changes, to save the free
@@ -62,8 +62,9 @@ jobs:
       # below configured thresholds in vitest.config.ts.
       - name: Coverage
         run: |
+          set -o pipefail
           status=0
-          npm run test:coverage > coverage.txt 2>&1 || status=$?
+          npm run test:coverage 2>&1 | tee coverage.txt || status=$?
           {
             echo '### Coverage report'
             echo

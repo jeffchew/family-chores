@@ -6,10 +6,12 @@
 // `reward_redemptions_kid_requested`, `adjustments_kid_created`) with strict row caps so neither
 // view can trigger a table scan or exceed the $0/month D1 free-tier budget (ADR 0002).
 import { toAdjustmentCategory, toChoreCategory, type ChoreCategory } from '../categories';
+import type { GoalConfidence, GoalStatus as GoalForecastStatus } from '../goalPlanner';
 import { INVESTMENT_TERM_PRESETS, isInvestmentPrincipalRefType } from '../investments';
 import { localDate } from '../recurrence';
 import { isSavingsPointTransferRefType } from '../savings';
 import { nyDayStartEpoch } from './chatQueries';
+import { getKidGoalPayload, type GoalKind, type GoalPurchase } from './goals';
 import { getInvestingTotalsByKid, type InvestmentStatus } from './investments';
 import { evaluateKidSavings, SAVINGS_FAST_PATH_LIMIT, type RawSavingsRow } from './savings';
 
@@ -131,6 +133,37 @@ export interface KidInvestmentSplit {
   activeCount: number;
 }
 
+/** A kid's active goal as the parent sees it: read-only, no planner inputs (ADR 0041). */
+export interface ParentGoalSummary {
+  id: number;
+  kind: GoalKind;
+  title: string;
+  targetCents: number;
+  targetDate: string;
+  /** Savings plus Time Vaults, the money that counts toward the goal. */
+  countedCents: number;
+  savingsCents: number;
+  vaultsCents: number;
+  reached: boolean;
+  status: GoalForecastStatus;
+  /** Date the baseline plan reaches the target, or null when it never does. */
+  projectedDate: string | null;
+  /** Cents still missing on the target date at the baseline pace (0 unless behind). */
+  gapCents: number;
+  confidence: GoalConfidence;
+  purchase: GoalPurchase;
+  /** Reward goals only: false once the reward left the shop. Null for an amount goal. */
+  rewardOffered: boolean | null;
+}
+
+/** One entry per scoped kid. `goal` is null when the kid has no active goal. */
+export interface ParentGoalInsight {
+  kidId: number;
+  kidName: string;
+  kidAvatarVersion: number | null;
+  goal: ParentGoalSummary | null;
+}
+
 export interface ParentInvestmentInsights {
   kidId: number | null;
   kids: InsightsKidRef[];
@@ -154,6 +187,7 @@ export interface ParentInvestmentInsights {
   byDuration: InvestmentDurationBreakdown[];
   active: InvestmentInsightItem[];
   recentResolved: InvestmentInsightItem[];
+  goals: ParentGoalInsight[];
 }
 
 export interface KidInvestmentInsights {
@@ -1244,6 +1278,40 @@ export async function getParentInvestmentInsights(
     activeCount: activeCountByKid.get(k.id) ?? 0,
   }));
 
+  // Read-only goal per scoped kid (ADR 0041 step 7). One goal read per kid, the same bounded
+  // read the kid's own Goal screen uses, so the figures match what the kid sees.
+  const goals: ParentGoalInsight[] = await Promise.all(
+    scopedKids.map(async (kid) => {
+      const payload = await getKidGoalPayload(db, kid.id, now);
+      const { goal, forecast } = payload;
+      return {
+        kidId: kid.id,
+        kidName: kid.displayName,
+        kidAvatarVersion: kid.avatarVersion,
+        goal:
+          goal && forecast
+            ? {
+                id: goal.id,
+                kind: goal.kind,
+                title: goal.title,
+                targetCents: goal.targetCents,
+                targetDate: goal.targetDate,
+                countedCents: payload.countedCents,
+                savingsCents: payload.savingsCents,
+                vaultsCents: payload.vaultsCents,
+                reached: goal.reached,
+                status: forecast.status,
+                projectedDate: forecast.expected.projectedDate,
+                gapCents: forecast.gapCents,
+                confidence: forecast.confidence,
+                purchase: goal.purchase,
+                rewardOffered: goal.reward ? goal.reward.offered : null,
+              }
+            : null,
+      };
+    }),
+  );
+
   return {
     kidId: options.kidId ?? null,
     kids: allKids,
@@ -1266,6 +1334,7 @@ export async function getParentInvestmentInsights(
     byDuration: buildDurationBreakdown(allRows),
     active,
     recentResolved: resolved.slice(0, MAX_INVESTMENT_HISTORY_ROWS),
+    goals,
   };
 }
 

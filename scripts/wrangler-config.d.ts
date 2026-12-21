@@ -13,4 +13,9 @@ export function parseWranglerConfig(tomlText: string): WranglerConfig;
 export function readWranglerConfig(path?: string): WranglerConfig;
 export function isPlaceholderValue(value: string | undefined | null): boolean;
 export function prodDatabaseConfigError(cfg: WranglerConfig): string;
+export function builtConfigError(
+  built: { name?: string; d1_databases?: { database_name?: string }[] } | null | undefined,
+  expectedWorkerName: string,
+  expectedDbName: string,
+): string;
 export function readConfiguredAppUrl(configPath?: string): string;

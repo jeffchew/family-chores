@@ -21,6 +21,7 @@ import { pageButton, pageButtons } from './helpers';
 const mocks = vi.hoisted(() => ({
   getKidSavings: vi.fn(),
   getKidInvestments: vi.fn(),
+  getKidGoal: vi.fn(),
   redeemSavingsInterest: vi.fn(),
   cancelInvestment: vi.fn(),
   playSound: vi.fn(),
@@ -30,10 +31,23 @@ vi.mock('../../src/web/api', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../src/web/api')>()),
   getKidSavings: mocks.getKidSavings,
   getKidInvestments: mocks.getKidInvestments,
+  getKidGoal: mocks.getKidGoal,
   redeemSavingsInterest: mocks.redeemSavingsInterest,
   cancelInvestment: mocks.cancelInvestment,
 }));
 vi.mock('../../src/web/sounds', () => ({ playSound: mocks.playSound, RANDOM_SOUND: 'random' }));
+
+// GoalPane and GoalSetDialog are covered by their own tests; here we use a stub.
+vi.mock('../../src/web/views/GoalPane', () => ({
+  GoalPane: () => <div data-testid="goal-pane">Goal pane stub</div>,
+}));
+vi.mock('../../src/web/views/GoalSetDialog', () => ({
+  GoalSetDialog: (p: { onClose: () => void }) => (
+    <div data-testid="goal-set-dialog">
+      <button onClick={p.onClose}>close goal dialog</button>
+    </div>
+  ),
+}));
 
 // Each dialog stand-in shows the props the view gave it and has one button to finish.
 vi.mock('../../src/web/views/AutoSaveModal', () => ({
@@ -208,9 +222,24 @@ function activity(over: Partial<SavingsActivityItem> = {}): SavingsActivityItem 
   };
 }
 
+// Minimal KidGoalPayload stub — the goal pane is stubbed, so only the shape matters.
+const noGoal = {
+  goal: null,
+  savingsCents: 0,
+  vaultsCents: 0,
+  countedCents: 0,
+  availableCents: 0,
+  recent: [],
+  plannerInputs: null,
+  forecast: null,
+  serverNow: Math.floor(Date.now() / 1000),
+  today: '2026-01-01',
+};
+
 function serve(sav: KidSavingsResponse, inv: KidInvestmentsResponse) {
   mocks.getKidSavings.mockResolvedValue(sav);
   mocks.getKidInvestments.mockResolvedValue(inv);
+  mocks.getKidGoal.mockResolvedValue(noGoal);
 }
 
 /**
@@ -220,6 +249,7 @@ function serve(sav: KidSavingsResponse, inv: KidInvestmentsResponse) {
 function serveFirstLoadOnly(sav: KidSavingsResponse, inv: KidInvestmentsResponse) {
   mocks.getKidSavings.mockResolvedValueOnce(sav).mockReturnValue(new Promise(() => {}));
   mocks.getKidInvestments.mockResolvedValueOnce(inv).mockReturnValue(new Promise(() => {}));
+  mocks.getKidGoal.mockResolvedValueOnce(noGoal).mockReturnValue(new Promise(() => {}));
 }
 
 function renderView(props: Partial<React.ComponentProps<typeof Investments>> = {}) {
@@ -237,6 +267,8 @@ async function openVaults(u: User) {
 
 beforeEach(() => {
   Object.values(mocks).forEach((m) => m.mockReset());
+  // Default: no active goal. Individual tests can override.
+  mocks.getKidGoal.mockResolvedValue(noGoal);
 });
 
 describe('Investments loading, error and preview', () => {

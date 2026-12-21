@@ -27,6 +27,7 @@
     "../src/worker",
     "../src/web/duplicateChores.ts",
     "../src/web/format.ts",
+    "../src/web/goalPlanner.ts",
     "../src/web/growthComparison.ts",
     "../src/web/investments.ts",
     "../src/web/savings.ts",

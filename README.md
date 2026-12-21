@@ -10,7 +10,7 @@ Parents define recurring or one-off chores and rewards. Kids check off chores, s
 
 - **Private by design:** Each household runs its own Cloudflare Worker and SQLite (D1) database. Nobody else — including the author — ever sees your kids' names, chores, or balances.
 - **No app stores, no subscriptions:** Works in any mobile or desktop browser as an installable offline PWA, plus an optional sideloaded Android APK for phones supervised by Google Family Link.
-- **Real financial-literacy habits:** Goes beyond checkboxes with an append-only ledger, sibling transfers, a 1%/week Savings account, and fixed-term Time Vault CDs (+4% to +35% maturity bonus).
+- **Real financial-literacy habits:** Goes beyond checkboxes with an append-only ledger, sibling transfers, a 1%/week Savings account, fixed-term Time Vault CDs (+4% to +35% maturity bonus), and kid savings goals with a deterministic forecast and what-if planner.
 - **$0/month hosting:** Engineered from the ground up to stay comfortably within Cloudflare's free tier.
 
 ## Screenshots
@@ -25,15 +25,19 @@ Parents define recurring or one-off chores and rewards. Kids check off chores, s
 |---|---|
 | ![Kid Savings account with weekly interest ready to redeem](docs/screenshots/savings-vaults-light-desktop.webp) | ![Active 14-day and 30-day Time Vault CDs](docs/screenshots/time-vaults-light-desktop.webp) |
 
+| Savings Goal (Light) | Goal Forecast Chart (Dark) |
+|---|---|
+| ![Kid Savings Goal progress ring and what-if planner in light mode](docs/screenshots/savings-goal-light-desktop.webp) | ![Goal forecast chart and pace ideas in dark mode](docs/screenshots/savings-goal-chart-dark-desktop.webp) |
+
 | Parent Approvals (Dark) | Streaks & Achievements (Dark) |
 |---|---|
 | ![Parent Home pending approvals in dark mode](docs/screenshots/parent-home-dark-desktop.webp) | ![Kid habit streaks and achievement trophies in dark mode](docs/screenshots/achievements-dark-desktop.webp) |
 
 ### Mobile
 
-| Parent Approvals (Dark) | Kid Chores (Light) | Time Vaults (Dark) |
+| Parent Approvals (Dark) | Kid Chores (Light) | Savings Goal (Dark) |
 |---|---|---|
-| ![Parent Home on mobile in dark mode](docs/screenshots/parent-home-dark-mobile.webp) | ![Kid Chores on mobile in light mode](docs/screenshots/kid-chores-light-mobile.webp) | ![Time Vaults on mobile in dark mode](docs/screenshots/time-vaults-dark-mobile.webp) |
+| ![Parent Home on mobile in dark mode](docs/screenshots/parent-home-dark-mobile.webp) | ![Kid Chores on mobile in light mode](docs/screenshots/kid-chores-light-mobile.webp) | ![Savings Goal on mobile in dark mode](docs/screenshots/savings-goal-dark-mobile.webp) |
 
 ## Features
 
@@ -43,6 +47,7 @@ Parents define recurring or one-off chores and rewards. Kids check off chores, s
 - **Parent approval queue:** Review chore completions, reward purchases, sibling transfers, and ad-hoc bonus requests in one place — approve individually, adjust payout, reject with a note, or bulk-approve.
 - **Append-only ledger & rewards shop:** Integer-cent accounting, per-kid shop switches, daily purchase limits, reserved points while awaiting approval, and synthesized Web Audio celebration chimes (plus easy custom `.mp3` overrides in [public/sounds/README.md](public/sounds/README.md)).
 - **Savings & Time Vaults:** Kids can move spendable money into a 1%/week Savings account (with optional Auto-Save) or lock funds into 14-, 30-, or 90-day Time Vault CDs to practice delayed gratification.
+- **Savings goals & forecast:** Kids can save toward a target amount or a shop reward, track progress across Savings and Time Vaults, experiment with weekly what-if sliders ("Try a different plan") on a deterministic forecast chart, get a weekly Home pace card, and share goal progress on Parent Insights.
 - **Habits, badges & challenges:** Weekly/monthly habit streaks, tiered per-chore achievement badges, countdown challenges, and charts for both kids ("My progress") and parents ("Insights").
 - **Offline-ready PWA:** Kids can check off chores with no signal; submissions queue locally and sync when back online.
 - **Optional extras:**

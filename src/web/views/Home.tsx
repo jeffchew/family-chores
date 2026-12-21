@@ -74,6 +74,7 @@ import {
   suggestCentsFromDollarsTypo,
 } from '../format';
 import { AdjustMoneyModal } from './AdjustMoneyModal';
+import { KidHomeGoalCard } from './KidHomeGoalCard';
 import { KidHomeHabitsBanner } from './KidHomeHabitsBanner';
 import { Avatar } from '../Avatar';
 import type { PreviewKid } from './ViewAsKid';
@@ -423,6 +424,7 @@ export function KidHome({
   refresh = 0,
   onChanged,
   onOpenAchievements,
+  goalCard,
 }: {
   preview?: PreviewKid;
   /** The kid's display name, which labels their comments on the cards. */
@@ -433,6 +435,16 @@ export function KidHome({
   onChanged?: () => void;
   /** Opens My progress directly to the Achievements tab (ADR 0036). */
   onOpenAchievements?: () => void;
+  /**
+   * Turns on the weekly goal card (ADR 0041 section 5a) at the top of Home. Left out, no card is
+   * shown. `kidKey` says whose "Dismiss" it is, and the handlers move to the screen it points at.
+   */
+  goalCard?: {
+    kidKey: string;
+    onSeeGoal: () => void;
+    onOpenChores: () => void;
+    onOpenRewards: () => void;
+  };
 }) {
   const [rows, setRows] = useState<HistoryRow[] | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -531,6 +543,21 @@ export function KidHome({
     <InlineNotification kind="error" lowContrast hideCloseButton title={error} />
   );
 
+  const goalNudgeCard = goalCard && (
+    <KidHomeGoalCard
+      preview={preview}
+      kidKey={goalCard.kidKey}
+      refresh={refresh + reload}
+      onChanged={() => {
+        setReload((n) => n + 1);
+        onChanged?.();
+      }}
+      onSeeGoal={goalCard.onSeeGoal}
+      onOpenChores={goalCard.onOpenChores}
+      onOpenRewards={goalCard.onOpenRewards}
+    />
+  );
+
   const habitsBanner = (
     <KidHomeHabitsBanner
       previewId={previewId}
@@ -547,6 +574,7 @@ export function KidHome({
     return (
       <>
         {loadErrorBanner}
+        {goalNudgeCard}
         {habitsBanner}
         <p className="chore-empty">All caught up. Nothing new right now.</p>
       </>
@@ -562,6 +590,7 @@ export function KidHome({
   return (
     <>
       {loadErrorBanner}
+      {goalNudgeCard}
       {habitsBanner}
       {cancelError && (
         <InlineNotification kind="error" lowContrast hideCloseButton title={cancelError} />

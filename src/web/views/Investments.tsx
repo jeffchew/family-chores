@@ -2,12 +2,11 @@
 //
 // Why it exists: under the top-level Investments tab, a Carbon ContentSwitcher lets kids switch
 // between their liquid Savings account (1% weekly interest on time-weighted Mon–Sun average
-// balance, up to $500 interest-bearing cap, ADR 0035) and fixed-term Time Vault CDs (14d +4%,
-// 30d +10%, 90d +35%, ADR 0034). Both features work even when the reward shop is closed and need
-// no parent approval.
+// balance, up to $500 interest-bearing cap, ADR 0035), fixed-term Time Vault CDs (14d +4%,
+// 30d +10%, 90d +35%, ADR 0034), and their savings Goal pane (ADR 0041).
 // Run by: KidScreens.tsx when the Investments tab is open.
 
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   Button,
   ContentSwitcher,
@@ -34,12 +33,16 @@ import {
 } from '@carbon/icons-react';
 import {
   ApiError,
+  cancelGoal as apiCancelGoal,
   cancelInvestment,
+  completeGoal as apiCompleteGoal,
+  getKidGoal,
   getKidInvestments,
   getKidSavings,
   redeemSavingsInterest,
   type InvestmentBucket,
   type InvestmentCard,
+  type KidGoalPayload,
   type KidInvestmentsResponse,
   type KidSavingsResponse,
   type RedeemInvestmentResponse,
@@ -57,12 +60,14 @@ import { SAVINGS_EXPLAINER_PROMPT, type AutoSaveConfig } from '../savings';
 import { playSound, RANDOM_SOUND } from '../sounds';
 import { AutoSaveModal } from './AutoSaveModal';
 import { BuyInvestmentModal } from './BuyInvestmentModal';
+import { GoalPane } from './GoalPane';
+import { GoalSetDialog } from './GoalSetDialog';
 import { RedeemInvestmentModal } from './RedeemInvestmentModal';
 import { SavingsTransferModal, type SavingsTransferMode } from './SavingsTransferModal';
 import type { PreviewKid } from './ViewAsKid';
 
-type InvestmentsSubPane = 'savings' | 'vaults';
-const SUB_PANES: InvestmentsSubPane[] = ['savings', 'vaults'];
+type InvestmentsSubPane = 'savings' | 'vaults' | 'goal';
+const SUB_PANES: InvestmentsSubPane[] = ['savings', 'vaults', 'goal'];
 
 // Shown when the data cannot be read. A successful reload clears this one, and no other message.
 const LOAD_ERROR = 'Could not load your investments. Try again.';
@@ -75,6 +80,10 @@ interface InvestmentsProps {
   onChanged: () => void;
   /** Opens the read-only Assistant with a pre-filled question (e.g. Savings / Time Vault explainer). */
   onAskAssistant?: (prompt: string) => void;
+  /** Carbon theme, forwarded to the ECharts goal forecast chart. */
+  theme?: 'g10' | 'g100';
+  /** Pre-select the goal pane (e.g. from the weekly nudge card). */
+  initialPane?: InvestmentsSubPane;
 }
 
 function cancelErrorMessage(e: unknown): string {
@@ -119,14 +128,22 @@ function formatSignedDollars(cents: number): string {
 }
 
 /**
- * Displays a kid's Savings account (1%/week interest, Deposit/Withdraw modals, Redeem interest)
- * and active Time Vault CDs under a Carbon ContentSwitcher.
+ * Displays a kid's Savings account (1%/week interest, Deposit/Withdraw modals, Redeem interest),
+ * active Time Vault CDs, and the Goal pane, all under a Carbon ContentSwitcher.
  */
-export function Investments({ preview, refresh, onChanged, onAskAssistant }: InvestmentsProps) {
+export function Investments({
+  preview,
+  refresh,
+  onChanged,
+  onAskAssistant,
+  theme = 'g10',
+  initialPane,
+}: InvestmentsProps) {
   const previewId = preview?.id;
-  const [pane, setPane] = useState<InvestmentsSubPane>('savings');
+  const [pane, setPane] = useState<InvestmentsSubPane>(initialPane ?? 'savings');
   const [data, setData] = useState<KidInvestmentsResponse | null>(null);
   const [savings, setSavings] = useState<KidSavingsResponse | null>(null);
+  const [goalData, setGoalData] = useState<KidGoalPayload | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [localReload, setLocalReload] = useState(0);
   // Tracks server clock offset so countdowns match the Worker even if a device clock is skewed.
@@ -153,16 +170,22 @@ export function Investments({ preview, refresh, onChanged, onAskAssistant }: Inv
     source?: InvestmentBucket;
   } | null>(null);
 
+  // Goal pane modals.
+  const [showingGoalSet, setShowingGoalSet] = useState(false);
+  const [confirmCancelGoal, setConfirmCancelGoal] = useState(false);
+  const [goalBanner, setGoalBanner] = useState<string | null>(null);
+
   useEffect(() => {
     let cancelled = false;
-    Promise.all([getKidSavings(previewId), getKidInvestments(previewId)])
-      .then(([savRes, invRes]) => {
+    Promise.all([getKidSavings(previewId), getKidInvestments(previewId), getKidGoal(previewId)])
+      .then(([savRes, invRes, goalRes]) => {
         if (cancelled) return;
         const localNow = Math.floor(Date.now() / 1000);
         setClockOffsetSec(invRes.serverNow - localNow);
         setNowSec(invRes.serverNow);
         setSavings(savRes);
         setData(invRes);
+        setGoalData(goalRes);
         // Clear only an earlier load failure. A redeem or cancel refusal must survive the reload
         // that follows it, or the kid never sees why it failed.
         setError((prev) => (prev === LOAD_ERROR ? null : prev));
@@ -251,6 +274,33 @@ export function Investments({ preview, refresh, onChanged, onAskAssistant }: Inv
       .finally(() => setCancellingId(null));
   };
 
+  const handleGoalComplete = useCallback(async () => {
+    if (!goalData?.goal) return;
+    try {
+      await apiCompleteGoal(goalData.goal.id, previewId);
+      playSound(RANDOM_SOUND);
+      setGoalBanner('Goal completed! 🎉');
+      setLocalReload((n) => n + 1);
+      onChanged();
+    } catch {
+      setError('Could not complete the goal. Try again.');
+    }
+  }, [goalData, previewId, onChanged]);
+
+  const handleGoalCancel = useCallback(async () => {
+    if (!goalData?.goal) return;
+    try {
+      await apiCancelGoal(goalData.goal.id, previewId);
+      setConfirmCancelGoal(false);
+      setGoalBanner('Goal cancelled.');
+      setLocalReload((n) => n + 1);
+      onChanged();
+    } catch {
+      setConfirmCancelGoal(false);
+      setError('Could not cancel the goal. Try again.');
+    }
+  }, [goalData, previewId, onChanged]);
+
   const active = data?.active ?? [];
   const maturedVaultsCount = active.filter((cd) => cd.matured || cd.maturesAt - nowSec <= 0).length;
   const savingsSwitchLabel =
@@ -259,6 +309,7 @@ export function Investments({ preview, refresh, onChanged, onAskAssistant }: Inv
       : 'Savings';
   const vaultsSwitchLabel =
     maturedVaultsCount > 0 ? `Time vaults (${maturedVaultsCount})` : 'Time vaults';
+  const goalSwitchLabel = goalData?.goal ? 'Goal' : 'Goal';
 
   const cancelProgressPct = confirmCancel
     ? investmentProgressPct(confirmCancel.createdAt, confirmCancel.maturesAt, nowSec)
@@ -279,9 +330,23 @@ export function Investments({ preview, refresh, onChanged, onAskAssistant }: Inv
       >
         <Switch name="savings" text={savingsSwitchLabel} />
         <Switch name="vaults" text={vaultsSwitchLabel} />
+        <Switch name="goal" text={goalSwitchLabel} />
       </ContentSwitcher>
 
       {error && <InlineNotification kind="error" lowContrast hideCloseButton title={error} />}
+
+      {goalBanner && (
+        <InlineNotification
+          className="offline-notice"
+          kind="success"
+          lowContrast
+          title={goalBanner}
+          onClose={() => {
+            setGoalBanner(null);
+            return false;
+          }}
+        />
+      )}
 
       {data === null && savings === null && !error && (
         <InlineLoading description="Loading investments" />
@@ -717,6 +782,43 @@ export function Investments({ preview, refresh, onChanged, onAskAssistant }: Inv
           )}
         </>
       )}
+
+      {pane === 'goal' && goalData && (
+        <GoalPane
+          data={goalData}
+          theme={theme}
+          onSetGoal={() => setShowingGoalSet(true)}
+          onCancelGoal={() => setConfirmCancelGoal(true)}
+          onCompleteGoal={handleGoalComplete}
+        />
+      )}
+
+      {showingGoalSet && goalData && (
+        <GoalSetDialog
+          existingGoal={goalData.goal ?? undefined}
+          countedCents={goalData.countedCents}
+          preview={preview}
+          plannerInputs={goalData.plannerInputs ?? undefined}
+          onClose={() => setShowingGoalSet(false)}
+          onDone={() => {
+            setShowingGoalSet(false);
+            setLocalReload((n) => n + 1);
+          }}
+        />
+      )}
+
+      <Modal
+        open={confirmCancelGoal}
+        danger
+        size="sm"
+        modalHeading="Cancel your savings goal?"
+        primaryButtonText="Yes, cancel goal"
+        secondaryButtonText="Keep going"
+        onRequestClose={() => setConfirmCancelGoal(false)}
+        onRequestSubmit={handleGoalCancel}
+      >
+        <p>Your progress is not lost — you can always set a new goal later.</p>
+      </Modal>
 
       {editingAutoSave && savings && (
         <AutoSaveModal

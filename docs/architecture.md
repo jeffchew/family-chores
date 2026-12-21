@@ -70,6 +70,7 @@ erDiagram
 | `kid_chat_logs` | `id`, `kid_id`, `conversation_id`, `turn_index`, `prompt_text`, `reply_text`, `used_starter`, `tools_used`, `topic`, `status`, `tool_rounds`, `latency_ms`, `local_day`, `local_hour`, `created_at` | Kids-only chat activity log for parent **Chat insights** ([ADR 0030](adr/0030-chat-insights.md), migration 0021). Parent chats are never recorded. `local_day` and `local_hour` use `America/New_York`. |
 | `investments` | `id`, `kid_id`, `principal_cents`, `duration_days`, `bonus_bps`, `bonus_cents`, `maturity_cents`, `status` (`active`/`redeemed`/`cancelled`), `funding_source` (`spendable`/`savings`), `payout_destination` (`spendable`/`savings`/null), `created_at`, `matures_at`, `resolved_at`, `created_by`, `resolved_by`, `client_id` (unique) | Fixed-term Time Vault (CD) investments ([ADR 0034](adr/0034-kid-investments.md), [ADR 0035](adr/0035-kid-savings-account.md), migrations 0023 and 0024). Principal and bonus moves append to `point_ledger` or `savings_ledger` depending on `funding_source` / `payout_destination`. |
 | `savings_ledger` | `id`, `kid_id`, `delta_cents`, `type` (`deposit`/`withdraw`/`interest`/`cd_buy`/`cd_redeem`), `ref_type`, `ref_id`, `client_id` (unique), `actor_id`, `created_at` | **Append-only. No UPDATE or DELETE.** Source of truth for `users.savings_cents` and lazy time-weighted weekly average interest calculations ([ADR 0035](adr/0035-kid-savings-account.md), migration 0024). Unique on `(kid_id, type, ref_type, ref_id)`. |
+| `savings_goals` | `id`, `kid_id`, `kind` (`amount`/`reward`), `reward_id` (null for an amount goal), `title`, `target_cents`, `target_date` (New York `YYYY-MM-DD`), `status` (`active`/`completed`/`cancelled`), `created_at`, `resolved_at`, `created_by`, `resolved_by`, `client_id` (unique) | **Built** ([ADR 0041](adr/0041-savings-goals-and-forecast.md), migration 0034). One active goal per kid, enforced by a partial unique index. Mutable, and never writes `point_ledger` or `savings_ledger`. Progress is `savings_cents` plus active Time Vaults (principal while they run, payout once matured). A reward goal's target is the live `rewards.price_cents`; `target_cents` is only the price when it was set. |
 
 Each kid's shop switch is `users.shop_open` ([ADR 0011](adr/0011-per-kid-shop-switch.md)). The older store-wide `shop_enabled` key in `app_meta` is no longer read.
 
@@ -104,6 +105,7 @@ Chosen so every common read is index-driven (see section 6).
 | `kid_chat_logs (created_at DESC)`, `(kid_id, created_at DESC)`, `(conversation_id, turn_index)` | Parent Chat insights rollups, log paging, and age-based pruning |
 | `investments (kid_id, status, matures_at)` | Kid active/ready Time Vaults, Investment Insights, and History & ledger |
 | `savings_ledger (kid_id, created_at, id)` | Kid Savings summary, lazy weekly interest evaluation, Insights, and Activity |
+| `savings_goals (kid_id) WHERE status = 'active'` (unique), `(kid_id, created_at DESC)` | One active goal per kid, the active-goal read, and the recent-goals list |
 
 ## 4. Authentication and authorization
 
@@ -194,7 +196,7 @@ Guardrails:
 
 | View | Carbon components |
 |---|---|
-| App shell | Carbon UI Shell (ADR 0025): `Header` with the app name and, at the right, a round profile button (`ProfileMenu.tsx`, a Carbon `Popover`; `Avatar.tsx` draws the picture or the initials). The menu holds the person, the theme switcher (ADR 0015), My settings, Sign out and, for parents only after a divider, "View as <kid>" links (a preview that shows what the kid sees and allows every kid action, ADR 0022). The `SideNav` is for parents only: a drawer that slides over the content, so the page keeps the full width on a phone. It holds Home, Manage chores, Manage rewards, Manage people and App settings. A kid gets no side nav, hamburger or content margin. My settings (`views/MySettings.tsx`) splits Profile image, Notifications (APK only, ADR 0028) and My devices into a Carbon `ContentSwitcher`; the crop dialog is `views/AvatarCropModal.tsx` (`react-easy-crop`, ADR 0026); Manage people (`views/People.tsx`) lets a parent set a kid's picture; App settings (`views/AppSettings.tsx`) holds the family switches and the "API online" tag. A kid's screens (Home, Chores, Rewards) are switches in a Carbon `ContentSwitcher` (`views/KidScreens.tsx`), also used for the preview, where a banner above it reads "Viewing as <name>" with an Exit button. Home (`views/Home.tsx`, ADR 0016) is the landing screen for both roles (ADRs 0016, 0017 and 0018): `GET /api/me/home`, `GET /api/admin/kids/:id/home` and `GET /api/admin/home` read it. A parent approves or rejects chores and reward requests on its cards through the decision routes (there is no Review screen). A kid sees a paged 30-day history there (ADR 0018) that merges chores, reward requests, adjustments (ADR 0020) and transfers (ADR 0021); there is no Dismiss. A kid also gets a Send money button beside the balance (`views/SendMoneyModal.tsx`, also shown in a parent's preview, which uses the `/api/admin/kids/:id/...` twin routes). Parents get Add money and Deduct money icon buttons beside the balance (`views/AdjustMoneyModal.tsx`). The bottom tab pattern for kids may come later |
+| App shell | Carbon UI Shell (ADR 0025): `Header` with the app name and, at the right, a round profile button (`ProfileMenu.tsx`, a Carbon `Popover`; `Avatar.tsx` draws the picture or the initials). The menu holds the person, the theme switcher (ADR 0015), My settings, Sign out and, for parents only after a divider, "View as <kid>" links (a preview that shows what the kid sees and allows every kid action, ADR 0022). The `SideNav` is for parents only: a drawer that slides over the content, so the page keeps the full width on a phone. It holds Home, Manage chores, Manage rewards, Manage people and App settings. A kid gets no side nav, hamburger or content margin. My settings (`views/MySettings.tsx`) splits Profile image, Notifications (APK only, ADR 0028) and My devices into a Carbon `ContentSwitcher`; the crop dialog is `views/AvatarCropModal.tsx` (`react-easy-crop`, ADR 0026); Manage people (`views/People.tsx`) lets a parent set a kid's picture; App settings (`views/AppSettings.tsx`) holds the family switches and the "API online" tag. A kid's screens (Home, Chores, Rewards) are switches in a Carbon `ContentSwitcher` (`views/KidScreens.tsx`), also used for the preview, where a banner above it reads "Viewing as <name>" with an Exit button. Home (`views/Home.tsx`, ADR 0016) is the landing screen for both roles (ADRs 0016, 0017 and 0018): `GET /api/me/home`, `GET /api/admin/kids/:id/home` and `GET /api/admin/home` read it. A parent approves or rejects chores and reward requests on its cards through the decision routes (there is no Review screen). A kid sees a paged 30-day history there (ADR 0018) that merges chores, reward requests, adjustments (ADR 0020) and transfers (ADR 0021); there is no Dismiss. A kid also gets a Send money button beside the balance (`views/SendMoneyModal.tsx`, also shown in a parent's preview, which uses the `/api/admin/kids/:id/...` twin routes). Parents get Add money and Deduct money icon buttons beside the balance (`views/AdjustMoneyModal.tsx`). The Investments tab (`views/Investments.tsx`) shows Savings, Time Vaults, and the Goal pane (`views/GoalPane.tsx`) in a `ContentSwitcher`; goals are set and edited through `views/GoalSetDialog.tsx` (ADR 0041). The bottom tab pattern for kids may come later |
 | Sign-in | `Form`, `TextInput`, `Button`, `InlineNotification`, `InlineLoading` |
 | People and devices | `Toggle`, `Select`, `Tag`, `StructuredList` |
 | Kid dashboard | `Tile`, `ClickableTile`, `Tag`, `ProgressBar`, `Button` |
@@ -211,9 +213,9 @@ Accessibility is required in every view: keyboard operable, managed focus in mod
 | Level | Tooling | Covers |
 |---|---|---|
 | Unit | Vitest | Recurrence engine, money formatting, cap logic |
-| Integration | Vitest + `@cloudflare/vitest-plugin` | Real D1 against migrations, authorization matrix, ledger invariants (property test), concurrency (double approval, double redemption) |
+| Integration | Vitest + `@cloudflare/vitest-plugin` | Real D1 against migrations, authorization matrix, ledger invariants (property test, which also runs savings-goal actions and checks that they write no money, [ADR 0041](adr/0041-savings-goals-and-forecast.md)), concurrency (double approval, double redemption) |
 | Budget | Vitest | `rows_read`, `rows_written`, `EXPLAIN` assertions |
-| End-to-end | Playwright (`playwright.config.ts`, `e2e/`), desktop (`1280x800`) and mobile (`390x844`) viewports against the built Worker and an isolated local D1 (`scripts/e2e-server.js`) | Email-code sign-in and sign-out, simultaneous parent + two kid contexts with sibling isolation, rewards purchase and View as kid, offline reads and "I did it" queue replay |
+| End-to-end | Playwright (`playwright.config.ts`, `e2e/`), desktop (`1280x800`) and mobile (`390x844`) viewports against the built Worker and an isolated local D1 (`scripts/e2e-server.js`) | Email-code sign-in and sign-out, simultaneous parent + two kid contexts with sibling isolation, rewards purchase and View as kid, offline reads and "I did it" queue replay, a kid savings goal from set to celebrate and cancel (`e2e/goals.spec.ts`) |
 | Accessibility | Playwright + `@axe-core/playwright` (`e2e/accessibility.spec.ts`), run in CI | Sign-in plus parent and kid screens and dialogs, dark and light themes, desktop and mobile viewports |
 | PWA | Lighthouse, run by hand on the live site | Installability, accessibility, best practices and SEO |
 | CI | GitHub Actions (light) and local pre-push hook | `npm run check`, commitlint, dependency audit, secrets scan, build, plus `npm run test:e2e` on `main` and PRs labelled `e2e` |
@@ -251,6 +253,7 @@ src/web/      # React + Carbon app
   push.ts        # Capacitor Android push bridge (permission, channel, FCM token sync, tap handling)
   views/         # SignIn, MyDevices, MyChores (kids), People and Chores (parents), AssignForm, DeviceList
   format.ts      # cents, cadence and date display helpers
+  goalPlanner.ts # Savings goal forecast, identical to the Worker copy below (ADR 0041); change both together
 src/worker/   # Hono API, repositories, recurrence engine
   routes/        # HTTP handlers (auth.ts sign-in, me.ts own data and devices, admin.ts and adminChores.ts parents only)
   middleware.ts  # requireSameOrigin, requireSession (rolling expiry), requireRole
@@ -258,6 +261,7 @@ src/worker/   # Hono API, repositories, recurrence engine
   crypto.ts      # Random codes, SHA-256, HMAC, constant-time compare
   actor.ts       # Who is calling: user id, role (parent or kid)
   recurrence.ts  # Pure recurrence engine: occurrencesFor, isExpired, localDate, parseCadence (no DB, injected clock)
+  goalPlanner.ts # Pure savings goal forecast: forecastGoal, projectPlan, findWeeklyPace (no DB, no clock, ADR 0041)
   mailer.ts      # Mailer interface; real sender arrives with the send_email binding
   push.ts        # PushSender interface and FCM HTTP v1 sender (Web Crypto RS256 OAuth2 token)
   notify.ts      # Household push notification messages and waitUntil dispatch (ADR 0028)
@@ -317,7 +321,6 @@ Resolved in Phase 1 (details in [ADR 0004](adr/0004-deploy-pipeline.md)):
 - Workers Builds honors `.nvmrc`. npm is pinned through the `packageManager` field.
 - The Husky `prepare` script does not break `npm clean-install` in Workers Builds.
 - Preview isolation is proven: previews bind only the staging database through the `previews` block in `wrangler.toml` (ADR 0004). Preview URLs stay disabled.
-
 Resolved after Phase 1:
 
 - The `_dmarc` TXT record (`v=DMARC1; p=none`) for `example.com` was added and verified on 2026-11-24 (see [ADR 0001](adr/0001-email-code-sign-in.md)).

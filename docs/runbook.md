@@ -194,7 +194,16 @@ Migrations are additive-only ([ADR 0004](adr/0004-deploy-pipeline.md)), so older
   npx wrangler logout
   ```
 
-Staging (`family-chores-staging`) is not used for day-to-day deploys; its config stays inert in `wrangler.toml` at $0 cost.
+Staging (`family-chores-staging`) is only used by preview builds of other branches; its config stays inert in `wrangler.toml` at $0 cost.
+
+### Tagging a release (template repository only)
+
+This applies to the public template repository, not to your own copy. A release here is a changelog entry and deploys nothing ([ADR 0043](adr/0043-template-releases.md)).
+
+1. Push to `main` and wait for the `ci` workflow (`check`, `e2e`, `secrets`) to finish green on that commit. A docs-only commit has no run, so tag the last code commit instead.
+2. Pick the version: any `feat` bumps the minor, only fixes bumps the patch. Preview the notes with `node scripts/release-notes.js --tag vX.Y.Z`.
+3. Tag with a short summary and push: `git tag -a vX.Y.Z <sha> -m "vX.Y.Z" -m "What this release brings."` then `git push origin vX.Y.Z`. Use your GitHub `…@users.noreply.github.com` address for the tag, because GitHub rejects a tag that publishes a private email.
+4. The `release` workflow checks the tag and CI, then creates the GitHub Release. If a check fails it creates nothing: fix the cause and push a new tag.
 
 ## 5. People, devices, email delivery, and local seeding
 

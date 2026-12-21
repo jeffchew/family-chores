@@ -100,6 +100,7 @@ export function resetHousehold(names: HouseholdNames = DEFAULT_HOUSEHOLD_NAMES):
         'weekly_habit_claims',
         'savings_ledger',
         'investments',
+        'savings_goals',
         'point_ledger',
         'bonus_requests',
         'transfers',

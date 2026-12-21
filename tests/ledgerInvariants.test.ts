@@ -11,8 +11,11 @@
 // - I4: no duplicate ledger rows per cause; approved items match ledger row counts 1:1 (2:1 transfers).
 // - I5: pending + approved submissions per occurrence never exceed template.max_per_period.
 // - I6: point_ledger is strictly append-only (row count never drops; existing rows never change).
+// Each step also runs one savings-goal action (ADR 0041) and asserts it wrote no ledger row and
+// changed no cached balance, so a goal can never move money.
 import { env } from 'cloudflare:workers';
 import { beforeEach, describe, expect, it } from 'vitest';
+import { addDays, localDate } from '../src/worker/recurrence';
 import { call, resetAuthTables, signedIn, type Caller } from './helpers';
 
 /** Deterministic Mulberry32 PRNG so failures are 100% reproducible by seed. */
@@ -191,6 +194,18 @@ async function assertAllInvariants(
   return { point: nextPoint, savings: nextSavings };
 }
 
+/** Row counts of both ledgers and every kid's cached balances, to prove a step wrote no money. */
+async function moneyFingerprint(): Promise<string> {
+  const [points, savings, users] = await Promise.all([
+    env.DB.prepare('SELECT COUNT(*) AS n FROM point_ledger').first<{ n: number }>(),
+    env.DB.prepare('SELECT COUNT(*) AS n FROM savings_ledger').first<{ n: number }>(),
+    env.DB.prepare(
+      `SELECT id, balance_cents, reserved_cents, savings_cents FROM users ORDER BY id`,
+    ).all(),
+  ]);
+  return JSON.stringify({ points: points?.n, savings: savings?.n, users: users.results });
+}
+
 describe('ledger invariants property test (I1–I6)', () => {
   beforeEach(async () => {
     await resetAuthTables();
@@ -258,6 +273,14 @@ describe('ledger invariants property test (I1–I6)', () => {
       const pendingTransfers: { id: number; sender: Caller }[] = [];
       const pendingBonuses: { id: number; kid: Caller }[] = [];
       const activeInvestments: { id: number; kid: Caller }[] = [];
+      // Savings goals (ADR 0041) are driven by their own PRNG, so the money sequence above is the
+      // same as it was before goals existed. A goal never writes money, so every goal call must
+      // leave the ledgers and cached balances exactly as they were.
+      const goalRand = mulberry32(seed + 7919);
+      const goalPick = <T>(arr: readonly T[]): T => arr[Math.floor(goalRand() * arr.length)]!;
+      const activeGoals = new Map<number, number>(); // kid id -> active goal id
+      let goalsSet = 0;
+      const goalDay = (n: number): string => addDays(localDate(new Date()), n);
 
       let ledgerSnapshot = await assertAllInvariants(kidIds, {
         point: new Map(),
@@ -528,12 +551,93 @@ describe('ledger invariants property test (I1–I6)', () => {
           }
         }
 
+        // One goal action per step (ADR 0041): set, read, edit, complete, or cancel, as the kid or
+        // as the parent through View as kid. Money must not move.
+        const goalKid = goalPick(kids);
+        const goalAction = goalPick([
+          'create-amount',
+          'create-reward',
+          'read',
+          'read-twin',
+          'edit',
+          'complete',
+          'cancel',
+          'twin-create',
+        ] as const);
+        const goalId = activeGoals.get(goalKid.id);
+        const moneyBefore = await moneyFingerprint();
+        if (goalAction === 'create-amount' || goalAction === 'create-reward') {
+          const body =
+            goalAction === 'create-amount'
+              ? {
+                  kind: 'amount',
+                  title: 'Prop goal',
+                  targetCents: goalPick([500, 2000, 10_000]),
+                  targetDate: goalDay(goalPick([10, 45, 200])),
+                  clientId: `prop-${seed}-goal-${seq}`,
+                }
+              : {
+                  kind: 'reward',
+                  rewardId: goalPick(rewardIds),
+                  targetDate: goalDay(goalPick([10, 45, 200])),
+                  clientId: `prop-${seed}-goal-${seq}`,
+                };
+          const res = await call('POST', '/api/me/goal', { as: goalKid, body });
+          expect([201, 409]).toContain(res.status);
+          if (res.status === 201) {
+            activeGoals.set(goalKid.id, ((await res.json()) as { id: number }).id);
+            goalsSet += 1;
+          }
+        } else if (goalAction === 'twin-create') {
+          const res = await call('POST', `/api/admin/kids/${goalKid.id}/goal`, {
+            as: parent,
+            body: {
+              kind: 'amount',
+              targetCents: goalPick([500, 2000]),
+              targetDate: goalDay(30),
+              clientId: `prop-${seed}-twin-${seq}`,
+            },
+          });
+          expect([201, 409]).toContain(res.status);
+          if (res.status === 201) {
+            activeGoals.set(goalKid.id, ((await res.json()) as { id: number }).id);
+            goalsSet += 1;
+          }
+        } else if (goalAction === 'read') {
+          expect((await call('GET', '/api/me/goal', { as: goalKid })).status).toBe(200);
+          expect((await call('GET', '/api/me/goal/nudge', { as: goalKid })).status).toBe(200);
+        } else if (goalAction === 'read-twin') {
+          const base = `/api/admin/kids/${goalKid.id}/goal`;
+          expect((await call('GET', base, { as: parent })).status).toBe(200);
+          expect((await call('GET', `${base}/nudge`, { as: parent })).status).toBe(200);
+        } else if (goalId !== undefined) {
+          if (goalAction === 'edit') {
+            const res = await call('PATCH', `/api/me/goal/${goalId}`, {
+              as: goalKid,
+              body: { targetDate: goalDay(goalPick([20, 60])) },
+            });
+            expect(res.status).toBe(200);
+          } else if (goalAction === 'complete') {
+            // Allowed only once the goal is reached or its reward was bought.
+            const res = await call('POST', `/api/me/goal/${goalId}/complete`, { as: goalKid });
+            expect([200, 409]).toContain(res.status);
+            if (res.status === 200) activeGoals.delete(goalKid.id);
+          } else if (goalAction === 'cancel') {
+            const res = await call('POST', `/api/me/goal/${goalId}/cancel`, { as: goalKid });
+            expect(res.status).toBe(200);
+            activeGoals.delete(goalKid.id);
+          }
+        }
+        expect(await moneyFingerprint()).toBe(moneyBefore);
+
         // Assert ALL invariants after every single step.
         ledgerSnapshot = await assertAllInvariants(kidIds, ledgerSnapshot);
       }
 
       // Sanity check that the run actually wrote real money movements.
       expect(ledgerSnapshot.point.size).toBeGreaterThan(0);
+      // ...and that the goal actions really ran, not just no-ops.
+      expect(goalsSet).toBeGreaterThan(0);
     });
   }
 });

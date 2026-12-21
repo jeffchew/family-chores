@@ -1,16 +1,18 @@
 // Tests for repository operational and setup scripts: wrangler config parser, Android
-// shell configurator, and first-parent bootstrapper. Permanent. Run by `npm test`.
+// shell configurator, first-parent bootstrapper, and environment chooser. Permanent. Run by `npm test`.
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { buildBootstrapSql, parseBootstrapArgs } from '../scripts/bootstrap-parent.js';
+import { PRODUCTION_BRANCH, chooseEnv } from '../scripts/cf-env.js';
 import {
   parseAndroidConfigArgs,
   updateAndroidShell,
   validateAndroidConfig,
 } from '../scripts/configure-android.js';
 import {
+  builtConfigError,
   isPlaceholderValue,
   parseWranglerConfig,
   prodDatabaseConfigError,
@@ -379,5 +381,78 @@ describe('bootstrap-parent helper', () => {
     expect(() => buildBootstrapSql({ name: 'Pat', email: 'invalid-email' })).toThrow(
       '--email must be a valid email address',
     );
+  });
+});
+
+describe('chooseEnv (ADR 0042)', () => {
+  const originalEnv = process.env;
+  // The private repository's production branch is `release`. The public template export rewrites
+  // it to `main`, so these tests read the constant instead of naming a branch.
+  const production: string = PRODUCTION_BRANCH;
+  const other = production === 'main' ? 'release' : 'main';
+
+  afterEach(() => {
+    process.env = { ...originalEnv };
+  });
+
+  it('returns production when WORKERS_CI_BRANCH is the production branch', () => {
+    process.env = { ...originalEnv, WORKERS_CI_BRANCH: production, CLOUDFLARE_ENV: undefined };
+    expect(chooseEnv()).toBe('production');
+  });
+
+  it('returns staging for the other of main and release', () => {
+    process.env = { ...originalEnv, WORKERS_CI_BRANCH: other, CLOUDFLARE_ENV: undefined };
+    expect(chooseEnv()).toBe('staging');
+  });
+
+  it('returns staging for any other branch name', () => {
+    for (const branch of ['feature/foo', 'hotfix', 'develop', '']) {
+      process.env = { ...originalEnv, WORKERS_CI_BRANCH: branch, CLOUDFLARE_ENV: undefined };
+      expect(chooseEnv()).toBe('staging');
+    }
+  });
+
+  it('returns production without WORKERS_CI_BRANCH when CLOUDFLARE_ENV is "production"', () => {
+    process.env = { ...originalEnv, CLOUDFLARE_ENV: 'production' };
+    delete process.env.WORKERS_CI_BRANCH;
+    expect(chooseEnv()).toBe('production');
+  });
+
+  it('returns staging without WORKERS_CI_BRANCH when CLOUDFLARE_ENV is not set', () => {
+    process.env = { ...originalEnv };
+    delete process.env.WORKERS_CI_BRANCH;
+    delete process.env.CLOUDFLARE_ENV;
+    expect(chooseEnv()).toBe('staging');
+  });
+
+  it('WORKERS_CI_BRANCH takes precedence over CLOUDFLARE_ENV', () => {
+    // Even with CLOUDFLARE_ENV=production, a non-production branch means staging.
+    process.env = { ...originalEnv, WORKERS_CI_BRANCH: other, CLOUDFLARE_ENV: 'production' };
+    expect(chooseEnv()).toBe('staging');
+  });
+});
+describe('builtConfigError (ADR 0042)', () => {
+  const built = { name: 'family-chores-staging', d1_databases: [{ database_name: 'staging-db' }] };
+
+  it('returns an empty string when the Worker and database match', () => {
+    expect(builtConfigError(built, 'family-chores-staging', 'staging-db')).toBe('');
+  });
+
+  it('reports a Worker name mismatch', () => {
+    expect(builtConfigError(built, 'family-chores', 'staging-db')).toContain(
+      'expected family-chores / staging-db',
+    );
+  });
+
+  it('reports a database mismatch', () => {
+    expect(builtConfigError(built, 'family-chores-staging', 'prod-db')).toContain(
+      'built config is "family-chores-staging" / "staging-db"',
+    );
+  });
+
+  it('reports a config with no database binding', () => {
+    expect(
+      builtConfigError({ name: 'family-chores-staging' }, 'family-chores-staging', 'staging-db'),
+    ).not.toBe('');
   });
 });

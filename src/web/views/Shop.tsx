@@ -30,7 +30,15 @@ import {
   TextArea,
 } from '@carbon/react';
 import { PiggyBank } from '@carbon/icons-react';
-import { api, ApiError, isDefiniteRefusal, type KidReward, type KidShopResponse } from '../api';
+import {
+  api,
+  ApiError,
+  getKidGoal,
+  isDefiniteRefusal,
+  type KidGoalPayload,
+  type KidReward,
+  type KidShopResponse,
+} from '../api';
 import { useAppRefresh } from '../useStaleRefresh';
 import { useCalendarPendingMarks } from '../useCalendarPendingMarks';
 import { Card } from '../Card';
@@ -46,9 +54,13 @@ import {
   toPickerDate,
 } from '../format';
 import { BuyInvestmentModal } from './BuyInvestmentModal';
+import { GoalSetDialog } from './GoalSetDialog';
 
 // The longest note a kid can add when asking to buy. Must match the Worker (500).
 const COMMENT_MAX = 500;
+
+// The most a reward can cost and still be a savings goal. Must match MAX_GOAL_CENTS in the Worker.
+const MAX_GOAL_CENTS = 1_000_000;
 
 // The tabs, in order. Available can be bought, Pending can only be cancelled, Received is read only.
 type RewardTab = 'available' | 'pending' | 'received';
@@ -119,6 +131,12 @@ export function Shop({
   // Time Vault (CD) buy modal launched from the featured card on Available (ADR 0034).
   const [investingOpen, setInvestingOpen] = useState(false);
   const [vaultOpenedMsg, setVaultOpenedMsg] = useState<string | null>(null);
+  // The kid's goal, read once so "Save for this" can hide while a goal is active (ADR 0041). A
+  // failed read leaves it null, which simply hides the button. `savingFor` is the reward whose goal
+  // dialog is open.
+  const [goalData, setGoalData] = useState<KidGoalPayload | null>(null);
+  const [savingFor, setSavingFor] = useState<KidReward | null>(null);
+  const [goalSetMsg, setGoalSetMsg] = useState<string | null>(null);
   // The day being shown, in the household's time zone as the Worker works it out.
   // Keeping `null` for Today means leaving the app open past midnight ET rolls over automatically.
   const today = householdToday();
@@ -169,6 +187,20 @@ export function Shop({
       cancelled = true;
     };
   }, [previewId, day, isToday, reload]);
+
+  useEffect(() => {
+    let cancelled = false;
+    getKidGoal(previewId)
+      .then((data) => {
+        if (!cancelled) setGoalData(data);
+      })
+      .catch(() => {
+        if (!cancelled) setGoalData(null);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [previewId, reload]);
 
   // The picker reports a Date at local midnight of the chosen day. Stable, because the picker
   // lists it as an effect dependency.
@@ -287,6 +319,13 @@ export function Shop({
     const tooPricey = r.priceCents > availableCents;
     const canBuy = which === 'available' && shopEnabled && !atLimit && canBuyOnDay;
     const canCancel = which === 'pending' && oldest !== undefined;
+    // A reward the kid cannot afford yet can become a goal, if they have no active goal (ADR 0041).
+    const canSaveFor =
+      which === 'available' &&
+      tooPricey &&
+      goalData !== null &&
+      goalData.goal === null &&
+      r.priceCents <= MAX_GOAL_CENTS;
     return (
       <Card key={r.id}>
         <Card.Header>
@@ -337,7 +376,7 @@ export function Shop({
           {r.description && <div className="card-text">{r.description}</div>}
           {canBuy && tooPricey && <div className="card-text chore-meta">Not enough money yet.</div>}
         </Card.Body>
-        {(canBuy || canCancel) && (
+        {(canBuy || canCancel || canSaveFor) && (
           <Card.Footer>
             {canBuy && (
               <Card.Action>
@@ -351,6 +390,13 @@ export function Shop({
                   }}
                 >
                   Buy
+                </Button>
+              </Card.Action>
+            )}
+            {canSaveFor && (
+              <Card.Action>
+                <Button kind="tertiary" size="md" onClick={() => setSavingFor(r)}>
+                  Save for this
                 </Button>
               </Card.Action>
             )}
@@ -493,6 +539,19 @@ export function Shop({
           }}
         />
       )}
+      {goalSetMsg && (
+        <InlineNotification
+          className="offline-notice"
+          kind="success"
+          lowContrast
+          title={goalSetMsg}
+          subtitle="Track it on the Goal tab of Investments."
+          onClose={() => {
+            setGoalSetMsg(null);
+            return false;
+          }}
+        />
+      )}
       {rewards === null && !error && <InlineLoading description="Loading shop" />}
       {rewards && !shopEnabled && (
         <InlineNotification
@@ -542,6 +601,22 @@ export function Shop({
             setVaultOpenedMsg(
               `Opened a ${formatDollars(res.principalCents)} Time Vault — matures ${formatMaturityDateTime(res.maturesAt)} for ${formatDollars(res.maturityCents)}.`,
             );
+            setReload((n) => n + 1);
+            onChanged?.();
+          }}
+        />
+      )}
+
+      {savingFor && goalData && (
+        <GoalSetDialog
+          initialRewardId={savingFor.id}
+          countedCents={goalData.countedCents}
+          preview={preview}
+          plannerInputs={goalData.plannerInputs ?? undefined}
+          onClose={() => setSavingFor(null)}
+          onDone={() => {
+            setSavingFor(null);
+            setGoalSetMsg(`Goal set: saving for ${savingFor.title}.`);
             setReload((n) => n + 1);
             onChanged?.();
           }}

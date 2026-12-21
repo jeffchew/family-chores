@@ -308,6 +308,54 @@ describe('SavingsTransferModal withdraw', () => {
   });
 });
 
+describe('SavingsTransferModal suggested amount', () => {
+  it('starts on the matching preset and sends exactly that amount', async () => {
+    const user = userEvent.setup();
+    const dialog = show({ suggestedCents: 500, availableCents: 5000 });
+    expect(dialog.queryByLabelText('Custom amount ($)')).toBeNull();
+    await user.click(dialog.getByRole('button', { name: 'Deposit $5.00' }));
+    expect(mocks.depositToSavings.mock.calls[0]![0]).toMatchObject({ amountCents: 500 });
+  });
+
+  it('starts on Custom, filled in, when no preset matches, and the kid can change it', async () => {
+    const user = userEvent.setup();
+    const dialog = show({ suggestedCents: 1234, availableCents: 5000 });
+    const field = dialog.getByLabelText('Custom amount ($)') as HTMLInputElement;
+    expect(field.value).toBe('12.34');
+    await user.clear(field);
+    await user.type(field, '7');
+    await user.click(dialog.getByRole('button', { name: 'Deposit $7.00' }));
+    expect(mocks.depositToSavings.mock.calls[0]![0]).toMatchObject({ amountCents: 700 });
+  });
+
+  it('never starts above what the kid can move', async () => {
+    const user = userEvent.setup();
+    const dialog = show({ suggestedCents: 9999, availableCents: 1234 });
+    expect((dialog.getByLabelText('Custom amount ($)') as HTMLInputElement).value).toBe('12.34');
+    await user.click(dialog.getByRole('button', { name: 'Deposit $12.34' }));
+    expect(mocks.depositToSavings.mock.calls[0]![0]).toMatchObject({ amountCents: 1234 });
+  });
+
+  it('is limited by Savings, not Spendable, on a withdrawal', async () => {
+    const user = userEvent.setup();
+    const dialog = show({
+      mode: 'withdraw',
+      suggestedCents: 800,
+      availableCents: 5000,
+      savingsCents: 650,
+    });
+    expect((dialog.getByLabelText('Custom amount ($)') as HTMLInputElement).value).toBe('6.50');
+    await user.click(dialog.getByRole('button', { name: 'Withdraw $6.50' }));
+    expect(mocks.withdrawFromSavings.mock.calls[0]![0]).toMatchObject({ amountCents: 650 });
+  });
+
+  it.each([[0], [-300], [undefined]])('falls back to the usual start for %s', (suggestedCents) => {
+    const dialog = show({ suggestedCents, availableCents: 700 });
+    expect(dialog.getByRole('button', { name: 'Deposit $1.00' })).toBeTruthy();
+    expect(dialog.queryByLabelText('Custom amount ($)')).toBeNull();
+  });
+});
+
 describe('SavingsTransferModal interest preview', () => {
   it('shows the projected Monday payout rising after a deposit', async () => {
     const user = userEvent.setup();

@@ -29,6 +29,7 @@ import { createAndroidReleaseRoutes, type Fetcher } from './routes/androidReleas
 import { createAuthRoutes } from './routes/auth';
 import { createChatRoutes } from './routes/chat';
 import { createDiagnosticsRoutes } from './routes/diagnostics';
+import { createAdminGoalRoutes, createMeGoalRoutes } from './routes/goalRoutes';
 import { createMeRoutes } from './routes/me';
 
 /**
@@ -101,6 +102,7 @@ export function createApp(
   // Signed-in routes. `me` is for the caller's own data, `admin` is parents only.
   app.route('/api/me', createMeRoutes(push));
   app.route('/api/me', createChatRoutes(fetcher));
+  app.route('/api/me', createMeGoalRoutes());
   app.route('/api/admin', createAdminRoutes());
   app.route('/api/admin', createAdminAchievementRoutes());
   app.route('/api/admin', createAdminChatInsightsRoutes(fetcher));
@@ -110,6 +112,7 @@ export function createApp(
   app.route('/api/admin', createAdminRewardRoutes(push));
   app.route('/api/admin', createAdminReviewRoutes(push));
   app.route('/api/admin', createAdminAdjustmentRoutes(push));
+  app.route('/api/admin', createAdminGoalRoutes());
 
   // Any other /api path is a real 404 in JSON. Without this, the static-assets fallback would
   // answer with index.html, which breaks API clients. Must stay after every real route.

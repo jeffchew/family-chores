@@ -80,6 +80,18 @@ export function prodDatabaseConfigError(cfg) {
 }
 
 /**
+ * Compares the built Worker config (the one `wrangler deploy` will use) with the Worker and D1
+ * database names expected for the chosen environment. Returns an error message on a mismatch, or
+ * an empty string when they agree. Used by `deploy.js` on both the staging and production paths
+ * (ADR 0042).
+ */
+export function builtConfigError(built, expectedWorkerName, expectedDbName) {
+  const builtDb = built?.d1_databases?.[0]?.database_name;
+  if (built?.name === expectedWorkerName && builtDb === expectedDbName) return '';
+  return `built config is "${built?.name}" / "${builtDb}", expected ${expectedWorkerName} / ${expectedDbName}. Rebuild first.`;
+}
+
+/**
  * Reads `server.url` from `android-app/capacitor.config.json` when present, giving operational
  * scripts (`notify-android-release.js`, `diagnostics-snapshot.js`) a household default without
  * hardcoding a personal domain in source code.

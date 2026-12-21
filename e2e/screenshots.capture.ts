@@ -3,7 +3,7 @@
 //
 // Why it exists: public documentation needs crisp light-mode and dark-mode screenshots at desktop
 // and mobile widths with zero real household PII. This script resets the isolated local E2E
-// database, seeds a fictional household (Alex, Maya, Leo) via the real Worker API, captures five
+// database, seeds a fictional household (Alex, Maya, Leo) via the real Worker API, captures
 // representative screens, encodes them to optimized `.webp` via headless Chromium's canvas, and
 // saves one `.png` hero image for the README.
 import { mkdirSync, writeFileSync } from 'node:fs';
@@ -131,15 +131,33 @@ async function seedShowcaseHousehold(
     const mReq = mayaSession.context.request;
     const lReq = leoSession.context.request;
 
-    // 1. Seed starting allowance balances so Maya can fund Savings, Time Vaults, and Rewards.
-    await apiJson(pReq, baseURL, 'POST', `/api/admin/kids/${maya.id}/adjustments`, {
-      clientId: 'seed-maya-opening-balance-01',
-      direction: 'add',
-      amountCents: 3250,
-      reason: 'Prior chore earnings',
-      note: 'Carried over from last month',
-      category: 'bonus',
-    });
+    // 1. Seed four completed weeks of prior chore earnings ($50.00 total) so Maya can fund
+    // Savings, Time Vaults, and Rewards, and so the Goal forecast has 4 weeks of affordable history.
+    const mayaPriorWeeks: Array<{ id: number; daysAgo: number }> = [];
+    for (const [i, [amountCents, daysAgo]] of (
+      [
+        [1200, 35],
+        [1250, 28],
+        [1300, 21],
+        [1250, 14],
+      ] as const
+    ).entries()) {
+      const adj = await apiJson<{ id: number }>(
+        pReq,
+        baseURL,
+        'POST',
+        `/api/admin/kids/${maya.id}/adjustments`,
+        {
+          clientId: `seed-maya-opening-balance-0${i + 1}`,
+          direction: 'add',
+          amountCents,
+          reason: 'Prior chore earnings',
+          note: i === 3 ? 'Carried over from last month' : undefined,
+          category: 'bonus',
+        },
+      );
+      mayaPriorWeeks.push({ id: adj.id, daysAgo });
+    }
     await apiJson(pReq, baseURL, 'POST', `/api/admin/kids/${leo.id}/adjustments`, {
       clientId: 'seed-leo-opening-balance-01',
       direction: 'add',
@@ -402,11 +420,20 @@ async function seedShowcaseHousehold(
       await apiJson(mReq, baseURL, 'POST', `/api/me/achievements/claim-badge/${readyBadge.id}`, {});
     }
 
-    // 7. Maya funds Savings ($12.00) and opens two Time Vault CDs ($10/30d and $5/14d).
-    await apiJson(mReq, baseURL, 'POST', '/api/me/savings/deposit', {
-      amountCents: 1200,
-      clientId: 'seed-maya-savings-dep-01',
-    });
+    // 7. Maya funds Savings ($20.00 across 4 weekly deposits) and opens two Time Vault CDs
+    // ($10/30d and $5/14d), then sets a Savings Goal for a new scooter.
+    const mayaDeposits: Array<{ clientId: string; daysAgo: number }> = [
+      { clientId: 'seed-maya-savings-dep-01', daysAgo: 33 },
+      { clientId: 'seed-maya-savings-dep-02', daysAgo: 26 },
+      { clientId: 'seed-maya-savings-dep-03', daysAgo: 19 },
+      { clientId: 'seed-maya-savings-dep-04', daysAgo: 12 },
+    ];
+    for (const dep of mayaDeposits) {
+      await apiJson(mReq, baseURL, 'POST', '/api/me/savings/deposit', {
+        amountCents: 500,
+        clientId: dep.clientId,
+      });
+    }
     const cd30 = await apiJson<{ id: number }>(mReq, baseURL, 'POST', '/api/me/investments', {
       principalCents: 1000,
       durationDays: 30,
@@ -418,6 +445,13 @@ async function seedShowcaseHousehold(
       durationDays: 14,
       source: 'spendable',
       clientId: 'seed-maya-cd-14d-01',
+    });
+    await apiJson(mReq, baseURL, 'POST', '/api/me/goal', {
+      kind: 'amount',
+      title: 'New scooter',
+      targetCents: 8000,
+      targetDate: isoDayOffset(45),
+      clientId: 'seed-maya-goal-01',
     });
 
     // 8. Maya buys Movie night pick (approved) and requests Extra screen time (pending on Parent Home).
@@ -439,18 +473,30 @@ async function seedShowcaseHousehold(
       comment: 'For Saturday afternoon',
     });
 
-    // 9. Backdate Time Vaults and Savings deposit slightly so progress bars and interest show naturally.
+    // 9. Backdate prior earnings, Savings deposits, and Time Vaults so progress bars, ready
+    // weekly interest, and the 8-week Goal forecast show naturally.
     updateE2eDb((db) => {
+      for (const week of mayaPriorWeeks) {
+        const shift = week.daysAgo * SECONDS_PER_DAY;
+        db.prepare('UPDATE adjustments SET created_at = created_at - ? WHERE id = ?').run(
+          shift,
+          week.id,
+        );
+        db.prepare(
+          "UPDATE point_ledger SET created_at = created_at - ? WHERE ref_type = 'adjustment' AND ref_id = ?",
+        ).run(shift, week.id);
+      }
+      for (const dep of mayaDeposits) {
+        db.prepare(
+          "UPDATE savings_ledger SET created_at = created_at - ? WHERE kid_id = ? AND ref_type = 'savings_transfer' AND ref_id = ?",
+        ).run(dep.daysAgo * SECONDS_PER_DAY, maya.id, dep.clientId);
+      }
       db.prepare(
         'UPDATE investments SET created_at = created_at - ?, matures_at = matures_at - ? WHERE id = ?',
       ).run(12 * SECONDS_PER_DAY, 12 * SECONDS_PER_DAY, cd30.id);
       db.prepare(
         'UPDATE investments SET created_at = created_at - ?, matures_at = matures_at - ? WHERE id = ?',
       ).run(6 * SECONDS_PER_DAY, 6 * SECONDS_PER_DAY, cd14.id);
-      db.prepare('UPDATE savings_ledger SET created_at = created_at - ? WHERE kid_id = ?').run(
-        10 * SECONDS_PER_DAY,
-        maya.id,
-      );
     });
   } finally {
     await parentSession.context.close();
@@ -515,6 +561,15 @@ test('capture light and dark screenshots for desktop and mobile', async ({ brows
           await mayaSession.page.getByRole('tab', { name: /Time vaults/i }).click();
           await expect(mayaSession.page.getByText('$10.00').first()).toBeVisible();
           await saveShot(mayaSession.page, encoderPage, `time-vaults-${suffix}`);
+
+          // 4c. Savings Goal sub-tab (Maya's progress ring, what-if readout, and forecast chart)
+          await mayaSession.page.getByRole('tab', { name: 'Goal', exact: true }).click();
+          await expect(mayaSession.page.locator('.goal-ring-title')).toHaveText('New scooter');
+          await expect(mayaSession.page.locator('.goal-chart-wrap svg').first()).toBeVisible();
+          await saveShot(mayaSession.page, encoderPage, `savings-goal-${suffix}`);
+          await mayaSession.page.locator('.goal-chart-wrap').scrollIntoViewIfNeeded();
+          await saveShot(mayaSession.page, encoderPage, `savings-goal-chart-${suffix}`);
+          await mayaSession.page.evaluate(() => window.scrollTo(0, 0));
           // Switch back to Savings sub-tab for the next theme pass.
           await mayaSession.page.getByRole('tab', { name: /Savings/i }).click();
 

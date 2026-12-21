@@ -96,6 +96,9 @@ export function KidScreens({
   const [readyInvestmentsCount, setReadyInvestmentsCount] = useState(0);
   const [savingsInterestReadyCents, setSavingsInterestReadyCents] = useState(0);
   const previewId = preview?.id;
+  // Set when the weekly goal card on Home sends the kid to the Goal pane. Investments reads it
+  // only when it opens, and any tab tap clears it, so a later visit starts on Savings again.
+  const [investmentsPane, setInvestmentsPane] = useState<'goal' | undefined>(undefined);
   // Whether the Send money dialog is open. It is mounted only while open, so it starts empty.
   const [sending, setSending] = useState(false);
   // Whether the Request bonus dialog is open. Mounted only while open, so it starts empty.
@@ -258,7 +261,10 @@ export function KidScreens({
       )}
       <Tabs
         selectedIndex={KID_VIEWS.indexOf(view)}
-        onChange={({ selectedIndex }) => onView(KID_VIEWS[selectedIndex] ?? view)}
+        onChange={({ selectedIndex }) => {
+          setInvestmentsPane(undefined);
+          onView(KID_VIEWS[selectedIndex] ?? view);
+        }}
       >
         <TabList className="kid-tabs" aria-label="Kid screens">
           <Tab>Home</Tab>
@@ -277,6 +283,15 @@ export function KidScreens({
                 refresh={refresh}
                 onChanged={() => setRefresh((n) => n + 1)}
                 onOpenAchievements={onOpenAchievements}
+                goalCard={{
+                  kidKey: String(preview?.id ?? me.id),
+                  onSeeGoal: () => {
+                    setInvestmentsPane('goal');
+                    onView('investments');
+                  },
+                  onOpenChores: () => onView('chores'),
+                  onOpenRewards: () => onView('rewards'),
+                }}
               />
             ) : null}
           </TabPanel>
@@ -309,6 +324,7 @@ export function KidScreens({
                     refresh={refresh}
                     onChanged={() => setRefresh((n) => n + 1)}
                     onAskAssistant={onAskAssistant}
+                    initialPane={investmentsPane}
                   />
                 </Suspense>
               </LazyViewErrorBoundary>

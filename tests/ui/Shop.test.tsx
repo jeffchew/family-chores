@@ -10,14 +10,17 @@ import type { KidReward, KidShopResponse } from '../../src/web/api';
 import { householdToday } from '../../src/web/format';
 import { callsTo, openDialog, pageButton, pageButtons } from './helpers';
 
-const { apiMock, playSoundMock } = vi.hoisted(() => ({
+const { apiMock, getKidGoalMock, playSoundMock } = vi.hoisted(() => ({
   apiMock: vi.fn(),
+  getKidGoalMock: vi.fn(),
   playSoundMock: vi.fn(),
 }));
 
 vi.mock('../../src/web/api', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../src/web/api')>()),
   api: apiMock,
+  // api.ts calls its own api(), so the goal read is replaced here. It fails unless a test serves it.
+  getKidGoal: getKidGoalMock,
 }));
 vi.mock('../../src/web/sounds', () => ({ playSound: playSoundMock, RANDOM_SOUND: 'random' }));
 // The Time Vault dialog has its own screen. Here it only needs to report back what it was given.
@@ -34,6 +37,23 @@ vi.mock('../../src/web/views/BuyInvestmentModal', () => ({
       >
         finish vault
       </button>
+    </div>
+  ),
+}));
+// The Set-goal dialog has its own tests (GoalSetDialog.test.tsx). Here it only reports what the Shop
+// gave it.
+vi.mock('../../src/web/views/GoalSetDialog', () => ({
+  GoalSetDialog: (props: {
+    initialRewardId?: number;
+    countedCents: number;
+    preview?: { id: number };
+    onClose: () => void;
+    onDone: () => void;
+  }) => (
+    <div role="dialog" aria-label="Goal dialog">
+      <span>{`reward ${props.initialRewardId} counted ${props.countedCents} kid ${props.preview?.id ?? 'me'}`}</span>
+      <button onClick={props.onDone}>finish goal</button>
+      <button onClick={props.onClose}>close goal</button>
     </div>
   ),
 }));
@@ -98,6 +118,8 @@ type User = ReturnType<typeof user>;
 
 beforeEach(() => {
   apiMock.mockReset();
+  getKidGoalMock.mockReset();
+  getKidGoalMock.mockRejectedValue(new Error('no goal read'));
   playSoundMock.mockReset();
 });
 
@@ -708,5 +730,102 @@ describe('Shop in a parent’s "View as kid" preview', () => {
     await screen.findByText('Ice cream');
     await u.click(pageButton('Invest now'));
     expect(screen.getByText('spendable 1000 savings 900')).toBeTruthy();
+  });
+});
+
+describe('Shop "Save for this" (ADR 0041)', () => {
+  /** Serves the shop through pi and the goal read through its own mock (or fails it). */
+  function serveGoal(initial: KidShopResponse, goal: unknown | 'fail') {
+    serve(initial);
+    if (goal === 'fail') getKidGoalMock.mockRejectedValue(new ApiError(500, 'server_error'));
+    else getKidGoalMock.mockResolvedValue(goal);
+  }
+  const noGoal = { goal: null, countedCents: 400, plannerInputs: null };
+  const activeGoal = { goal: { id: 5, kind: 'amount' }, countedCents: 400, plannerInputs: null };
+  const tooPricey = (over: Partial<KidReward> = {}) =>
+    shop({ availableCents: 100, rewards: [reward({ priceCents: 5000, ...over })] });
+
+  it('offers it on a reward the kid cannot afford yet when there is no goal', async () => {
+    serveGoal(tooPricey(), noGoal);
+    render(<Shop />);
+    await screen.findByText('Ice cream');
+    expect(await screen.findByRole('button', { name: 'Save for this' })).toBeTruthy();
+    expect(getKidGoalMock).toHaveBeenCalledWith(undefined);
+  });
+
+  it('does not offer it while the kid has an active goal', async () => {
+    serveGoal(tooPricey(), activeGoal);
+    render(<Shop />);
+    await screen.findByText('Ice cream');
+    await waitFor(() => expect(getKidGoalMock).toHaveBeenCalledWith(undefined));
+    expect(pageButtons('Save for this')).toHaveLength(0);
+  });
+
+  it('does not offer it on a reward the kid can already afford', async () => {
+    serveGoal(shop({ availableCents: 5000, rewards: [reward({ priceCents: 5000 })] }), noGoal);
+    render(<Shop />);
+    await screen.findByText('Ice cream');
+    await waitFor(() => expect(getKidGoalMock).toHaveBeenCalledWith(undefined));
+    expect(pageButtons('Save for this')).toHaveLength(0);
+  });
+
+  it('does not offer it on a reward over the $10,000 goal cap', async () => {
+    serveGoal(tooPricey({ priceCents: 1_000_001 }), noGoal);
+    render(<Shop />);
+    await screen.findByText('Ice cream');
+    await waitFor(() => expect(getKidGoalMock).toHaveBeenCalledWith(undefined));
+    expect(pageButtons('Save for this')).toHaveLength(0);
+  });
+
+  it('offers it at exactly the cap', async () => {
+    serveGoal(tooPricey({ priceCents: 1_000_000 }), noGoal);
+    render(<Shop />);
+    await screen.findByText('Ice cream');
+    expect(await screen.findByRole('button', { name: 'Save for this' })).toBeTruthy();
+  });
+
+  it('hides it, and still shows the shop, when the goal cannot be read', async () => {
+    serveGoal(tooPricey(), 'fail');
+    render(<Shop />);
+    expect(await screen.findByText('Ice cream')).toBeTruthy();
+    await waitFor(() => expect(getKidGoalMock).toHaveBeenCalledWith(undefined));
+    expect(pageButtons('Save for this')).toHaveLength(0);
+    expect(pageButton('Buy').disabled).toBe(true);
+  });
+
+  it('opens the goal dialog on that reward, then confirms, reloads and tells the screen above', async () => {
+    const u = user();
+    const onChanged = vi.fn();
+    serveGoal(tooPricey({ id: 9, title: 'Lego set' }), noGoal);
+    render(<Shop onChanged={onChanged} />);
+    await u.click(await screen.findByRole('button', { name: 'Save for this' }));
+    expect(screen.getByText('reward 9 counted 400 kid me')).toBeTruthy();
+
+    const reads = callsTo(apiMock, 'GET').length;
+    await u.click(screen.getByRole('button', { name: 'finish goal' }));
+    expect(await screen.findByText('Goal set: saving for Lego set.')).toBeTruthy();
+    expect(screen.queryByRole('dialog', { name: 'Goal dialog' })).toBeNull();
+    expect(onChanged).toHaveBeenCalledTimes(1);
+    await waitFor(() => expect(callsTo(apiMock, 'GET').length).toBeGreaterThan(reads));
+  });
+
+  it('closes the dialog without a message when the kid backs out', async () => {
+    const u = user();
+    serveGoal(tooPricey(), noGoal);
+    render(<Shop />);
+    await u.click(await screen.findByRole('button', { name: 'Save for this' }));
+    await u.click(screen.getByRole('button', { name: 'close goal' }));
+    expect(screen.queryByRole('dialog', { name: 'Goal dialog' })).toBeNull();
+    expect(screen.queryByText(/Goal set:/)).toBeNull();
+  });
+
+  it('reads that kid’s goal through the parent-only route in a View as kid preview', async () => {
+    const u = user();
+    serveGoal(tooPricey(), noGoal);
+    render(<Shop preview={{ id: 7, displayName: 'Maya', avatarVersion: null }} />);
+    await u.click(await screen.findByRole('button', { name: 'Save for this' }));
+    expect(getKidGoalMock).toHaveBeenCalledWith(7);
+    expect(getKidGoalMock).not.toHaveBeenCalledWith(undefined);
+    expect(screen.getByText('reward 1 counted 400 kid 7')).toBeTruthy();
   });
 });
