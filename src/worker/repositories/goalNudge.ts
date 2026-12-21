@@ -13,16 +13,25 @@ import {
   vaultPayoutDate,
   type GoalNudgeState,
 } from '../goalNudge';
-import { findExtraNudge, findWeeklyPace, type ExtraNudge } from '../goalPlanner';
+import {
+  findExtraNudge,
+  findWeeklyPace,
+  LOW_CONFIDENCE_WEEKS,
+  type ExtraNudge,
+} from '../goalPlanner';
 import { INVESTMENT_REF_BUY, INVESTMENT_REF_CANCEL } from '../investments';
-import { localDate } from '../recurrence';
 import {
   mondayOfWeek,
   nyMidnightEpoch,
   SAVINGS_POINT_REF_DEPOSIT,
   SAVINGS_POINT_REF_WITHDRAW,
 } from '../savings';
-import { getKidGoalPayload, type GoalKind } from './goals';
+import {
+  getKidGoalState,
+  loadCorePlannerInputsWithExtra,
+  loadKidActiveVaults,
+  type GoalKind,
+} from './goals';
 
 /** The Home card for a kid with an active goal. */
 export interface GoalNudge {
@@ -53,12 +62,16 @@ export interface GoalNudge {
 export type GoalNudgeResponse = { state: 'none' } | GoalNudge;
 
 /**
- * Money the kid moved from Spendable into Savings or Time Vaults since `sinceEpoch`, minus money
- * moved back to Spendable (withdrawals and early cancels), never below zero. Auto-save counts.
- * Savings interest and Time Vault bonuses are not the kid's own saving, so they do not.
+ * Statement for money the kid moved from Spendable into Savings or Time Vaults since `sinceEpoch`,
+ * minus money moved back to Spendable (withdrawals and early cancels). Auto-save counts; Savings
+ * interest and Time Vault bonuses do not.
  */
-async function addedSince(db: D1Database, kidId: number, sinceEpoch: number): Promise<number> {
-  const row = await db
+function prepareAddedSinceStatement(
+  db: D1Database,
+  kidId: number,
+  sinceEpoch: number,
+): D1PreparedStatement {
+  return db
     .prepare(
       `SELECT COALESCE(SUM(-delta_cents), 0) AS added_cents
        FROM point_ledger
@@ -71,24 +84,23 @@ async function addedSince(db: D1Database, kidId: number, sinceEpoch: number): Pr
       SAVINGS_POINT_REF_WITHDRAW,
       INVESTMENT_REF_BUY,
       INVESTMENT_REF_CANCEL,
-    )
-    .first<{ added_cents: number }>();
-  return Math.max(0, row?.added_cents ?? 0);
+    );
 }
 
 /**
- * Builds the Home card for one kid, or `{ state: 'none' }` when there is no active goal. The
- * weekly pace is a bounded binary search over the planner, so it is only run for the states that
- * need it.
+ * Builds the Home card for one kid, or `{ state: 'none' }` when there is no active goal. Early
+ * states (`bought`, `waiting_parent`, `reached`, `ready_to_buy`, `waiting_vault`) skip the 8-week
+ * planner SQL and pace search completely; saving states batch planner inputs + `addedSince` into
+ * one D1 round trip.
  */
 export async function getGoalNudge(
   db: D1Database,
   kidId: number,
   now: Date = new Date(),
 ): Promise<GoalNudgeResponse> {
-  const payload = await getKidGoalPayload(db, kidId, now);
-  const { goal, plannerInputs, forecast, availableCents } = payload;
-  if (!goal || !plannerInputs || !forecast) return { state: 'none' };
+  const goalState = await getKidGoalState(db, kidId, now);
+  const { goal, savingsCents, availableCents, today } = goalState;
+  if (!goal) return { state: 'none' };
 
   const flags = {
     kind: goal.kind,
@@ -96,15 +108,53 @@ export async function getGoalNudge(
     reached: goal.reached,
     readyToBuy: goal.readyToBuy,
   };
-  const needsPace = earlyNudgeState(flags) === null;
-  const addedThisWeekCents = needsPace
-    ? await addedSince(db, kidId, nyMidnightEpoch(mondayOfWeek(localDate(now))))
-    : 0;
-  const weeklyNeededCents = !needsPace
-    ? null
-    : forecast.status === 'behind'
-      ? forecast.weeklyNeededCents
-      : findWeeklyPace(plannerInputs);
+  const early = earlyNudgeState(flags);
+  if (early !== null) {
+    const vaultMaturesOn =
+      early === 'waiting_vault'
+        ? vaultPayoutDate(
+            await loadKidActiveVaults(db, kidId),
+            savingsCents,
+            availableCents,
+            goal.targetCents,
+          )
+        : null;
+    return {
+      state: early,
+      goalId: goal.id,
+      goalKind: goal.kind,
+      goalTitle: goal.reward?.title ?? goal.title,
+      targetCents: goal.targetCents,
+      targetDate: goal.targetDate,
+      weeklyNeededCents: null,
+      addedThisWeekCents: 0,
+      leftToSaveCents: 0,
+      availableCents,
+      suggestedDepositCents: 0,
+      suggestedWithdrawCents:
+        early === 'ready_to_buy' ? Math.max(0, goal.targetCents - availableCents) : 0,
+      vaultMaturesOn,
+      extra: null,
+      earlyEstimate: false,
+    };
+  }
+
+  const weekStart = nyMidnightEpoch(mondayOfWeek(today));
+  const { plannerInputs, extraRows } = await loadCorePlannerInputsWithExtra<{
+    added_cents: number;
+  }>(
+    db,
+    kidId,
+    {
+      todayYmd: today,
+      targetCents: goal.targetCents,
+      targetDate: goal.targetDate,
+      savingsCents,
+    },
+    prepareAddedSinceStatement(db, kidId, weekStart),
+  );
+  const addedThisWeekCents = Math.max(0, extraRows[0]?.added_cents ?? 0);
+  const weeklyNeededCents = findWeeklyPace(plannerInputs);
 
   const state = classifyNudge({
     ...flags,
@@ -132,21 +182,12 @@ export async function getGoalNudge(
     leftToSaveCents: left,
     availableCents,
     suggestedDepositCents: state === 'save_more' ? Math.min(left, availableCents) : 0,
-    suggestedWithdrawCents:
-      state === 'ready_to_buy' ? Math.max(0, goal.targetCents - availableCents) : 0,
-    vaultMaturesOn:
-      state === 'waiting_vault'
-        ? vaultPayoutDate(
-            plannerInputs.vaults,
-            payload.savingsCents,
-            availableCents,
-            goal.targetCents,
-          )
-        : null,
+    suggestedWithdrawCents: 0,
+    vaultMaturesOn: null,
     extra:
       state === 'on_pace' && weeklyNeededCents !== null
         ? findExtraNudge(plannerInputs, weeklyNeededCents, availableCents)
         : null,
-    earlyEstimate: forecast.confidence === 'low',
+    earlyEstimate: plannerInputs.activeWeeks < LOW_CONFIDENCE_WEEKS,
   };
 }

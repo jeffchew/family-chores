@@ -244,7 +244,8 @@ describe('KidHomeGoalCard states', () => {
       suggestedWithdrawCents: 650,
     });
     await user.click(button('Get it'));
-    const dialog = within(await waitFor(() => openDialog()!));
+    await screen.findByText('Withdraw from Savings');
+    const dialog = within(openDialog()!);
     expect(dialog.getByText('Withdraw from Savings')).toBeTruthy();
     expect((dialog.getByLabelText('Custom amount ($)') as HTMLInputElement).value).toBe('6.50');
     expect(onOpenRewards).not.toHaveBeenCalled();

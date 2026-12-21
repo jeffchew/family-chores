@@ -272,9 +272,9 @@ describe('GoalPane with an active goal', () => {
     expect(screen.getByRole('button', { name: 'Edit goal' })).toBeTruthy();
   });
 
-  it('does not show Edit goal for a reward goal', () => {
+  it('shows Edit goal for a reward goal so its target date can be changed', () => {
     renderPane(makePayload({ goal: makeGoal({ kind: 'reward' }) }));
-    expect(screen.queryByRole('button', { name: 'Edit goal' })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Edit goal' })).toBeTruthy();
   });
 
   it('calls onCancelGoal when Cancel goal is clicked', async () => {
@@ -450,6 +450,43 @@ describe('GoalPane what-if panel', () => {
     expect(screen.queryByText(/extra chores at about/)).toBeNull();
   });
 
+  it('resets sliders to the updated baseline when data refreshes', async () => {
+    const onSetGoal = vi.fn();
+    const onCancelGoal = vi.fn();
+    const onCompleteGoal = vi.fn();
+    const { rerender } = render(
+      <GoalPane
+        data={makePayload()}
+        theme="g100"
+        onSetGoal={onSetGoal}
+        onCancelGoal={onCancelGoal}
+        onCompleteGoal={onCompleteGoal}
+      />,
+    );
+    await nudgeSlider('Weekly savings', '{ArrowRight}');
+    expect(sliderValue('Weekly savings')).toBe(6);
+    expect(screen.getByRole('button', { name: 'Reset' })).toBeTruthy();
+
+    // Server refresh updates baseline weekly savings to $8.00: stale what-if draft must reset.
+    const refreshed = makePayload({
+      plannerInputs: {
+        ...plannerInputs,
+        baselinePlan: { ...baselinePlan, savingsCents: 800 },
+      },
+    });
+    rerender(
+      <GoalPane
+        data={refreshed}
+        theme="g100"
+        onSetGoal={onSetGoal}
+        onCancelGoal={onCancelGoal}
+        onCompleteGoal={onCompleteGoal}
+      />,
+    );
+    expect(sliderValue('Weekly savings')).toBe(8);
+    expect(screen.queryByRole('button', { name: 'Reset' })).toBeNull();
+  });
+
   it('no longer uses buttons for the vault term', () => {
     renderPane(makePayload());
     expect(screen.queryByRole('button', { name: '14d' })).toBeNull();
@@ -525,15 +562,40 @@ describe('GoalPane lever cards', () => {
     expect(idea.closest('li')!.textContent).not.toMatch(/sooner/);
   });
 
-  it('does not offer the move-the-date idea for a reward goal, which cannot be edited', () => {
+  it('offers the move-the-date idea for a reward goal so its target date can be adjusted', () => {
     renderPane(makePayload({ goal: makeGoal({ kind: 'reward' }) }));
-    expect(screen.queryByText(/At your usual pace you'd reach it by/)).toBeNull();
+    expect(screen.getByText(/At your usual pace you'd reach it by/)).toBeTruthy();
   });
 
   it('shows a leftover lever when there is money left over', () => {
     // Baseline: income=1500, savings=500, vault=0, spending=300 → leftover=700
     renderPane(makePayload());
     expect(screen.getByText(/Move \$7\.00 of your leftover money into Savings/)).toBeTruthy();
+  });
+
+  it('credits a high-payout chore lever with its own payout rather than the average chore value', () => {
+    // Kid saves all of their $5/week income; average chore is $1, but "Mow lawn" pays $5.
+    // Under the old average-chore math, adding $5 to Savings was clamped to +$1/week by the $1
+    // average income boost. Crediting the chore's own $5 payout yields a strictly larger impact.
+    const inputs: GoalPlannerInputs = {
+      ...plannerInputs,
+      incomeCents: 500,
+      slowIncomeCents: 500,
+      choreValueCents: 100,
+      baselinePlan: { ...baselinePlan, savingsCents: 500, spendingCents: 0 },
+      choreHeadroom: [
+        { title: 'Wipe table', valueCents: 100, maxPerPeriod: 7 },
+        { title: 'Mow lawn', valueCents: 500, maxPerPeriod: 2 },
+      ],
+      spendingBreakdown: [],
+    };
+    renderPane(makePayload({ plannerInputs: inputs }));
+    const mowCard = screen.getByText(/Do 1 more "Mow lawn" a week/).closest('li')!;
+    const wipeCard = screen.getByText(/Do 1 more "Wipe table" a week/).closest('li')!;
+    const parseDays = (text: string) => Number(text.match(/(\d+) days? sooner/)?.[1] ?? 0);
+    expect(parseDays(mowCard.textContent ?? '')).toBeGreaterThan(
+      parseDays(wipeCard.textContent ?? ''),
+    );
   });
 
   it('hides lever cards when the goal is reached', () => {
@@ -653,5 +715,27 @@ describe('buildChartOption', () => {
     expect(html).toContain('Mar 2, 2026');
     expect(html).toContain('Expected:</strong> $55.50');
     expect(html).not.toContain('_lower');
+  });
+
+  it('uses resolved Carbon palette colors for markLines and switches palettes between light and dark themes', () => {
+    const light = buildChartOption(makeGoal(), forecast, baselineProjection, 'g10');
+    const dark = buildChartOption(makeGoal(), forecast, baselineProjection, 'g100');
+    const lightSeries = light.series as Array<{
+      name: string;
+      lineStyle?: { color?: string };
+      markLine?: { lineStyle?: { color?: string } };
+    }>;
+    const darkSeries = dark.series as Array<{
+      name: string;
+      lineStyle?: { color?: string };
+      markLine?: { lineStyle?: { color?: string } };
+    }>;
+
+    const lightTarget = lightSeries.find((s) => s.name === '_target');
+    expect(lightTarget?.markLine?.lineStyle?.color).toMatch(/^#[0-9a-f]{6}$/i);
+
+    const lightWhatIf = lightSeries.find((s) => s.name === 'New plan');
+    const darkWhatIf = darkSeries.find((s) => s.name === 'New plan');
+    expect(lightWhatIf?.lineStyle?.color).not.toBe(darkWhatIf?.lineStyle?.color);
   });
 });

@@ -10,6 +10,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { addDays, localDate } from '../src/worker/recurrence';
 import { adjustKidMoney } from '../src/worker/repositories/adjustments';
 import { getKidGoalPayload, type KidGoalPayload } from '../src/worker/repositories/goals';
+import { buyInvestment, cancelInvestment } from '../src/worker/repositories/investments';
 import { approveRedemption, requestRedemption } from '../src/worker/repositories/redemptions';
 import { createReward } from '../src/worker/repositories/rewards';
 import { depositToSavings } from '../src/worker/repositories/savings';
@@ -740,13 +741,124 @@ describe('planner inputs for a kid with no goal', () => {
     });
 
     // Once the next Monday starts, the $50 income and $30 deposit belong to a completed week.
+    // Averaged across the 2 active completed weeks, $30 total is $15/week (not $30/week).
     const nextWeek = await getKidGoalPayload(env.DB, ava.id, monNextWeek, {
       suggestForNewGoal: true,
     });
     expect(nextWeek.plannerInputs).toMatchObject({
       activeWeeks: 2,
       incomeCents: 3000, // median of [1000, 5000]
-      baselinePlan: { savingsCents: 3000 },
+      baselinePlan: { savingsCents: 1500 },
     });
+  });
+
+  it('averages sparse vault purchases over active weeks and excludes cancelled vaults', async () => {
+    // 4 completed weeks (Nov 9, Nov 16, Nov 23, Nov 30); read on Wed Dec 9.
+    const wedDec9 = new Date((nyMidnightEpoch('2026-12-09') + 12 * 3600) * 1000);
+    for (const ymd of ['2026-11-09', '2026-11-16', '2026-11-23', '2026-11-30']) {
+      await adjustKidMoney(env.DB, {
+        kidId: ava.id,
+        deltaCents: 2000,
+        reason: 'Allowance',
+        note: null,
+        category: null,
+        clientId: nextId('fund'),
+        actorId: parent.id,
+        now: new Date((nyMidnightEpoch(ymd) + 10 * 3600) * 1000),
+      });
+    }
+
+    // One $20 active vault bought in week 2, plus one $50 vault bought and cancelled in week 3.
+    const wk2 = new Date((nyMidnightEpoch('2026-11-17') + 10 * 3600) * 1000);
+    const wk3 = new Date((nyMidnightEpoch('2026-11-24') + 10 * 3600) * 1000);
+    const activeBuy = await buyInvestment(env.DB, {
+      kidId: ava.id,
+      actorId: ava.id,
+      principalCents: 2000,
+      durationDays: 30,
+      clientId: nextId('inv'),
+      now: wk2,
+    });
+    expect(activeBuy.ok).toBe(true);
+
+    const cancelledBuy = await buyInvestment(env.DB, {
+      kidId: ava.id,
+      actorId: ava.id,
+      principalCents: 5000,
+      durationDays: 90,
+      clientId: nextId('inv'),
+      now: wk3,
+    });
+    expect(cancelledBuy.ok).toBe(true);
+    if (cancelledBuy.ok) {
+      const cancelRes = await cancelInvestment(env.DB, {
+        investmentId: cancelledBuy.investmentId,
+        kidId: ava.id,
+        actorId: ava.id,
+        now: new Date(wk3.getTime() + 3600 * 1000),
+      });
+      expect(cancelRes.ok).toBe(true);
+    }
+
+    const payload = await getKidGoalPayload(env.DB, ava.id, wedDec9, { suggestForNewGoal: true });
+    expect(payload.plannerInputs).toMatchObject({
+      activeWeeks: 4,
+      // $20 active vault / 4 active weeks = $5/week; the cancelled $50 vault is excluded.
+      baselinePlan: { vaultCents: 500, vaultTermDays: 30 },
+    });
+  });
+
+  it('uses per-kid chore value overrides, skips archived templates, and converts vault dates in household TZ', async () => {
+    const now = Math.floor(Date.now() / 1000);
+    // Repeatable template ($1.00 default), overridden to $4.00 for Ava.
+    const activeTpl = await env.DB.prepare(
+      `INSERT INTO chore_templates (title, description, value_cents, max_per_period, archived, created_at)
+       VALUES ('Yard work', '', 100, 3, 0, ?)`,
+    )
+      .bind(now)
+      .run();
+    await env.DB.prepare(
+      `INSERT INTO chore_assignments (template_id, kid_id, kind, cadence_json, starts_on, value_cents, archived, created_at)
+       VALUES (?, ?, 'recurring', '{"type":"daily"}', '2020-01-01', 400, 0, ?)`,
+    )
+      .bind(activeTpl.meta.last_row_id, ava.id, now)
+      .run();
+
+    // Archived template with unarchived assignment must be excluded.
+    const archivedTpl = await env.DB.prepare(
+      `INSERT INTO chore_templates (title, description, value_cents, max_per_period, archived, created_at)
+       VALUES ('Old chore', '', 900, 3, 1, ?)`,
+    )
+      .bind(now)
+      .run();
+    await env.DB.prepare(
+      `INSERT INTO chore_assignments (template_id, kid_id, kind, cadence_json, starts_on, archived, created_at)
+       VALUES (?, ?, 'recurring', '{"type":"daily"}', '2020-01-01', 0, ?)`,
+    )
+      .bind(archivedTpl.meta.last_row_id, ava.id, now)
+      .run();
+
+    // Active vault maturing at 2026-07-10T04:30:00Z = 00:30 EDT on 2026-07-10 (would be 2026-07-09
+    // under a hardcoded UTC-5 offset).
+    const edtMidnightPast = Math.floor(Date.UTC(2026, 6, 10, 4, 30, 0) / 1000);
+    await env.DB.prepare(
+      `INSERT INTO investments
+         (kid_id, principal_cents, duration_days, bonus_bps, bonus_cents, maturity_cents,
+          funding_source, status, client_id, created_by, created_at, matures_at)
+       VALUES (?, 1000, 14, 400, 40, 1040, 'spendable', 'active', ?, ?, ?, ?)`,
+    )
+      .bind(ava.id, nextId('inv-edt'), ava.id, edtMidnightPast - 14 * 86_400, edtMidnightPast)
+      .run();
+
+    const payload = await getKidGoalPayload(env.DB, ava.id, new Date(Date.UTC(2026, 6, 1, 16, 0)), {
+      suggestForNewGoal: true,
+    });
+    expect(payload.plannerInputs?.choreHeadroom).toEqual([
+      { title: 'Yard work', valueCents: 400, maxPerPeriod: 3 },
+    ]);
+    expect(payload.plannerInputs?.choreValueCents).toBe(400);
+    expect(payload.plannerInputs?.vaults).toEqual([
+      { maturesOn: '2026-07-10', principalCents: 1000, payoutCents: 1040 },
+    ]);
   });
 });

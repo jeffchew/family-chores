@@ -650,6 +650,7 @@ export function App() {
                       onExit={() => setPreviewKid(null)}
                       view={kidView}
                       onView={setKidView}
+                      theme={carbonTheme}
                       onAskAssistant={openAssistantWithPrompt}
                       onOpenAchievements={() => {
                         setKidInsightsInitialTab(2);
@@ -678,6 +679,7 @@ export function App() {
                       me={me}
                       view={kidView}
                       onView={setKidView}
+                      theme={carbonTheme}
                       onAskAssistant={openAssistantWithPrompt}
                       onOpenAchievements={() => {
                         setKidInsightsInitialTab(2);

@@ -174,6 +174,171 @@ interface HistoryRow {
   resolved_at: number | null;
 }
 
+/** Lightweight active-goal snapshot without recent history or 8-week planner reads. */
+export interface KidGoalState {
+  goal: KidGoal | null;
+  savingsCents: number;
+  vaultsCents: number;
+  countedCents: number;
+  availableCents: number;
+  serverNow: number;
+  today: string;
+}
+
+/** Read-only goal summary for one kid, used by Parent Insights. */
+export interface KidGoalForecastSummary {
+  goal: KidGoal;
+  savingsCents: number;
+  vaultsCents: number;
+  countedCents: number;
+  forecast: GoalForecast;
+}
+
+function prepareUserMoneyStatement(db: D1Database, kidId: number, at: number): D1PreparedStatement {
+  return db
+    .prepare(
+      `SELECT u.balance_cents, u.reserved_cents, u.savings_cents,
+              COALESCE((SELECT SUM(CASE WHEN i.matures_at <= ? THEN i.maturity_cents
+                                        ELSE i.principal_cents END)
+                        FROM investments i
+                        WHERE i.kid_id = u.id AND i.status = 'active'), 0) AS vault_cents
+       FROM users u WHERE u.id = ?`,
+    )
+    .bind(at, kidId);
+}
+
+function prepareActiveGoalStatement(db: D1Database, kidId: number): D1PreparedStatement {
+  return db
+    .prepare(
+      `SELECT g.id, g.kind, g.reward_id, g.title, g.target_cents, g.target_date,
+              g.created_at, g.created_by,
+              r.title AS reward_title, r.price_cents AS reward_price, r.icon AS reward_icon,
+              CASE WHEN r.id IS NOT NULL AND r.archived = 0
+                        AND EXISTS (SELECT 1 FROM reward_kids rk
+                                    WHERE rk.reward_id = r.id AND rk.kid_id = g.kid_id)
+                   THEN 1 ELSE 0 END AS offered
+       FROM savings_goals g
+       LEFT JOIN rewards r ON r.id = g.reward_id
+       WHERE g.kid_id = ? AND g.status = 'active'`,
+    )
+    .bind(kidId);
+}
+
+function prepareGoalPurchaseStatement(
+  db: D1Database,
+  kidId: number,
+  rewardId: number,
+  since: number,
+): D1PreparedStatement {
+  return db
+    .prepare(
+      `SELECT DISTINCT status FROM reward_redemptions
+       WHERE kid_id = ? AND reward_id = ? AND requested_at >= ?
+         AND status IN ('pending', 'approved')`,
+    )
+    .bind(kidId, rewardId, since);
+}
+
+function parsePurchaseRows(rows: readonly { status: 'pending' | 'approved' }[]): GoalPurchase {
+  if (rows.some((r) => r.status === 'approved')) return 'approved';
+  return rows.length > 0 ? 'pending' : 'none';
+}
+
+function hydrateGoal(
+  goalRow: GoalRow,
+  money: { savingsCents: number; countedCents: number; availableCents: number },
+  purchase: GoalPurchase,
+): KidGoal {
+  const offered = goalRow.offered === 1;
+  const targetCents =
+    goalRow.kind === 'reward' && offered && goalRow.reward_price !== null
+      ? goalRow.reward_price
+      : goalRow.target_cents;
+  return {
+    id: goalRow.id,
+    kind: goalRow.kind,
+    title: goalRow.title,
+    targetCents,
+    targetDate: goalRow.target_date,
+    createdAt: goalRow.created_at,
+    createdBy: goalRow.created_by,
+    reached: money.countedCents >= targetCents,
+    readyToBuy:
+      goalRow.kind === 'reward' &&
+      purchase === 'none' &&
+      money.savingsCents + money.availableCents >= targetCents,
+    purchase,
+    reward:
+      goalRow.kind === 'reward' && goalRow.reward_id !== null
+        ? {
+            id: goalRow.reward_id,
+            title: goalRow.reward_title ?? goalRow.title,
+            priceCents: goalRow.reward_price ?? goalRow.target_cents,
+            icon: goalRow.reward_icon,
+            offered,
+          }
+        : null,
+  };
+}
+
+function extractMoney(user: UserMoneyRow | null) {
+  const savingsCents = user?.savings_cents ?? 0;
+  const vaultsCents = user?.vault_cents ?? 0;
+  const countedCents = savingsCents + vaultsCents;
+  const availableCents = Math.max(0, (user?.balance_cents ?? 0) - (user?.reserved_cents ?? 0));
+  return { savingsCents, vaultsCents, countedCents, availableCents };
+}
+
+/**
+ * Loads only a kid's active goal and counted/available balances (no recent history or 8-week
+ * planner reads). Used by `completeGoal` and `getGoalNudge` so early states pay 1 D1 round trip.
+ */
+export async function getKidGoalState(
+  db: D1Database,
+  kidId: number,
+  now: Date = new Date(),
+): Promise<KidGoalState> {
+  const at = Math.floor(now.getTime() / 1000);
+  const [userRes, goalRes] = await db.batch([
+    prepareUserMoneyStatement(db, kidId, at),
+    prepareActiveGoalStatement(db, kidId),
+  ]);
+  const money = extractMoney((userRes?.results?.[0] ?? null) as UserMoneyRow | null);
+  const goalRow = (goalRes?.results?.[0] ?? null) as GoalRow | null;
+  let goal: KidGoal | null = null;
+  if (goalRow) {
+    const purchase =
+      goalRow.kind === 'reward' && goalRow.reward_id !== null
+        ? await goalPurchase(db, kidId, goalRow.reward_id, goalRow.created_at)
+        : 'none';
+    goal = hydrateGoal(goalRow, money, purchase);
+  }
+  return {
+    goal,
+    ...money,
+    serverNow: at,
+    today: localDate(now),
+  };
+}
+
+/** Loads active Time Vaults for one kid (used by `waiting_vault` nudge without full planner SQL). */
+export async function loadKidActiveVaults(db: D1Database, kidId: number): Promise<PlannerVault[]> {
+  const { results } = await db
+    .prepare(
+      `SELECT matures_at, principal_cents, maturity_cents
+       FROM investments
+       WHERE kid_id = ? AND status = 'active'
+       ORDER BY matures_at`,
+    )
+    .bind(kidId)
+    .all<InvestmentVaultRow>();
+  return results.map((v) => ({
+    maturesOn: localDate(new Date(v.matures_at * 1000)),
+    principalCents: v.principal_cents,
+    payoutCents: v.maturity_cents,
+  }));
+}
+
 /**
  * Loads everything the Goal screen needs for one kid in one D1 batch (plus one small read for a
  * reward goal's shop history): the active goal with `reached` and `readyToBuy` worked out, what
@@ -191,30 +356,8 @@ export async function getKidGoalPayload(
 ): Promise<KidGoalPayload> {
   const at = Math.floor(now.getTime() / 1000);
   const [userRes, goalRes, recentRes] = await db.batch([
-    db
-      .prepare(
-        `SELECT u.balance_cents, u.reserved_cents, u.savings_cents,
-                COALESCE((SELECT SUM(CASE WHEN i.matures_at <= ? THEN i.maturity_cents
-                                          ELSE i.principal_cents END)
-                          FROM investments i
-                          WHERE i.kid_id = u.id AND i.status = 'active'), 0) AS vault_cents
-         FROM users u WHERE u.id = ?`,
-      )
-      .bind(at, kidId),
-    db
-      .prepare(
-        `SELECT g.id, g.kind, g.reward_id, g.title, g.target_cents, g.target_date,
-                g.created_at, g.created_by,
-                r.title AS reward_title, r.price_cents AS reward_price, r.icon AS reward_icon,
-                CASE WHEN r.id IS NOT NULL AND r.archived = 0
-                          AND EXISTS (SELECT 1 FROM reward_kids rk
-                                      WHERE rk.reward_id = r.id AND rk.kid_id = g.kid_id)
-                     THEN 1 ELSE 0 END AS offered
-         FROM savings_goals g
-         LEFT JOIN rewards r ON r.id = g.reward_id
-         WHERE g.kid_id = ? AND g.status = 'active'`,
-      )
-      .bind(kidId),
+    prepareUserMoneyStatement(db, kidId, at),
+    prepareActiveGoalStatement(db, kidId),
     db
       .prepare(
         `SELECT id, kind, title, target_cents, target_date, status, created_at, resolved_at
@@ -226,51 +369,18 @@ export async function getKidGoalPayload(
       .bind(kidId, RECENT_GOALS_LIMIT),
   ]);
 
-  const user = (userRes?.results?.[0] ?? null) as UserMoneyRow | null;
+  const money = extractMoney((userRes?.results?.[0] ?? null) as UserMoneyRow | null);
   const goalRow = (goalRes?.results?.[0] ?? null) as GoalRow | null;
   const historyRows = (recentRes?.results ?? []) as HistoryRow[];
-
-  const savingsCents = user?.savings_cents ?? 0;
-  const vaultsCents = user?.vault_cents ?? 0;
-  const countedCents = savingsCents + vaultsCents;
-  const availableCents = Math.max(0, (user?.balance_cents ?? 0) - (user?.reserved_cents ?? 0));
+  const { savingsCents, vaultsCents, countedCents, availableCents } = money;
 
   let goal: KidGoal | null = null;
   if (goalRow) {
-    const offered = goalRow.offered === 1;
-    const targetCents =
-      goalRow.kind === 'reward' && offered && goalRow.reward_price !== null
-        ? goalRow.reward_price
-        : goalRow.target_cents;
     const purchase =
       goalRow.kind === 'reward' && goalRow.reward_id !== null
         ? await goalPurchase(db, kidId, goalRow.reward_id, goalRow.created_at)
         : 'none';
-    goal = {
-      id: goalRow.id,
-      kind: goalRow.kind,
-      title: goalRow.title,
-      targetCents,
-      targetDate: goalRow.target_date,
-      createdAt: goalRow.created_at,
-      createdBy: goalRow.created_by,
-      reached: countedCents >= targetCents,
-      readyToBuy:
-        goalRow.kind === 'reward' &&
-        purchase === 'none' &&
-        savingsCents + availableCents >= targetCents,
-      purchase,
-      reward:
-        goalRow.kind === 'reward' && goalRow.reward_id !== null
-          ? {
-              id: goalRow.reward_id,
-              title: goalRow.reward_title ?? goalRow.title,
-              priceCents: goalRow.reward_price ?? goalRow.target_cents,
-              icon: goalRow.reward_icon,
-              offered,
-            }
-          : null,
-    };
+    goal = hydrateGoal(goalRow, money, purchase);
   }
 
   // Build planner inputs and baseline forecast when there is an active goal.
@@ -347,53 +457,52 @@ interface RewardSpendRow {
 }
 
 // Weekly Savings and vault purchase totals for the baseline plan.
-interface HabitRow {
-  avg_savings_cents: number;
-  avg_vault_cents: number;
+interface SavingsHabitRow {
+  total_savings_cents: number;
+  savings_weeks: number;
+}
+
+interface VaultHabitRow {
+  total_vault_cents: number;
+  vault_weeks: number;
   avg_vault_term: number | null;
 }
 
-/**
- * Assembles the PlannerInput and baseline PlannerPlan from the last 8 completed Monday-to-Sunday
- * weeks (America/New_York). Used by GET /api/me/goal so the what-if panel can run in the browser
- * on every control change. Bounded by per-kid indexes (ADR 0002).
- */
-async function buildPlannerInputs(
-  db: D1Database,
-  kidId: number,
-  opts: {
-    todayYmd: string;
-    targetCents: number;
-    targetDate: string;
-    savingsCents: number;
-  },
-): Promise<GoalPlannerInputs> {
-  // Exact [eightWeeksAgo, currentWeekStart) window for the last 8 completed Mon–Sun household
-  // weeks, excluding the current incomplete week (Monday 00:00 local time onwards).
-  const currentMondayYmd = mondayOfWeek(opts.todayYmd);
+function plannerWindow(todayYmd: string): { eightWeeksAgo: number; currentWeekStart: number } {
+  const currentMondayYmd = mondayOfWeek(todayYmd);
   const currentWeekStart = nyMidnightEpoch(currentMondayYmd);
   const eightWeeksAgo = nyMidnightEpoch(shiftYmd(currentMondayYmd, -8 * 7));
+  return { eightWeeksAgo, currentWeekStart };
+}
 
-  const [vaultRes, ledgerRes, choreRes, savingsHabitRes, vaultHabitRes, rewardSpendRes] =
-    await db.batch([
-      // Active Time Vaults: for PlannerInput.vaults (New York date strings via epoch seconds).
-      db
-        .prepare(
-          `SELECT matures_at, principal_cents, maturity_cents
+/**
+ * The 4 core SQL statements needed to compute a baseline forecast (`vaults`, 8-week `ledger`,
+ * `savingsHabit`, `vaultHabit`). Shared by `buildPlannerInputs`, `getGoalNudge`, and batched
+ * `getGoalsForKids` so every screen computes identical figures.
+ */
+function prepareCorePlannerStatements(
+  db: D1Database,
+  kidId: number,
+  eightWeeksAgo: number,
+  currentWeekStart: number,
+): [D1PreparedStatement, D1PreparedStatement, D1PreparedStatement, D1PreparedStatement] {
+  return [
+    // Active Time Vaults: for PlannerInput.vaults (household date strings via localDate).
+    db
+      .prepare(
+        `SELECT matures_at, principal_cents, maturity_cents
          FROM investments
          WHERE kid_id = ? AND status = 'active'
          ORDER BY matures_at`,
-        )
-        .bind(kidId),
+      )
+      .bind(kidId),
 
-      // 8 completed Mon–Sun weeks of weekly income and spending aggregated in SQL.
-      // Income: positive point_ledger rows, excluding internal Savings/Vault moves and transfers.
-      // Spending: negative rows with the same exclusions.
-      // Bucketing relative to eightWeeksAgo (exact local Monday 00:00) keeps Mon–Sun together
-      // across time zones and DST; MIN(7, ...) absorbs the extra hour on a fall-back week.
-      db
-        .prepare(
-          `WITH weeks AS (
+    // 8 completed Mon–Sun weeks of weekly income and spending aggregated in SQL.
+    // Income: positive point_ledger rows, excluding internal Savings/Vault moves and transfers.
+    // Spending: negative rows with the same exclusions.
+    db
+      .prepare(
+        `WITH weeks AS (
                 SELECT
                   MIN(7, CAST((created_at - ?) / 604800 AS INTEGER)) AS week_num,
                   CASE WHEN delta_cents > 0 AND ref_type NOT IN (
@@ -416,62 +525,317 @@ async function buildPlannerInputs(
          FROM weeks
          GROUP BY week_num
          ORDER BY week_num`,
-        )
-        .bind(eightWeeksAgo, kidId, eightWeeksAgo, currentWeekStart),
+      )
+      .bind(eightWeeksAgo, kidId, eightWeeksAgo, currentWeekStart),
 
-      // Repeatable assigned chores: title, payout and headroom for lever suggestions.
-      db
-        .prepare(
-          `SELECT ct.title, ct.value_cents, ct.max_per_period
-         FROM chore_assignments ca
-         JOIN chore_templates ct ON ct.id = ca.template_id
-         WHERE ca.kid_id = ? AND ca.starts_on <= ? AND (ca.ends_on IS NULL OR ca.ends_on >= ?)
-           AND ca.kind = 'recurring' AND ct.max_per_period > 1 AND ca.archived = 0`,
-        )
-        .bind(kidId, opts.todayYmd, opts.todayYmd),
+    // 8-week total Savings deposits across completed weeks (divided by active weeks below so
+    // sparse deposits are not inflated as an every-week habit).
+    db
+      .prepare(
+        `SELECT COALESCE(SUM(delta_cents), 0) AS total_savings_cents,
+                COUNT(DISTINCT MIN(7, CAST((created_at - ?) / 604800 AS INTEGER))) AS savings_weeks
+         FROM savings_ledger
+         WHERE kid_id = ? AND created_at >= ? AND created_at < ?
+           AND ref_type IN ('savings_transfer', 'auto_save')
+           AND delta_cents > 0`,
+      )
+      .bind(eightWeeksAgo, kidId, eightWeeksAgo, currentWeekStart),
 
-      // 8-week average weekly Savings deposit across completed weeks.
-      db
-        .prepare(
-          `SELECT COALESCE(AVG(week_total), 0) AS avg_savings_cents
-         FROM (
-           SELECT SUM(delta_cents) AS week_total,
-                  MIN(7, CAST((created_at - ?) / 604800 AS INTEGER)) AS week_num
-           FROM savings_ledger
-           WHERE kid_id = ? AND created_at >= ? AND created_at < ?
-             AND ref_type IN ('savings_transfer', 'auto_save')
-             AND delta_cents > 0
-           GROUP BY week_num
-         )`,
-        )
-        .bind(eightWeeksAgo, kidId, eightWeeksAgo, currentWeekStart),
-
-      // 8-week average weekly vault principal purchased and typical term across completed weeks.
-      db
-        .prepare(
-          `SELECT COALESCE(AVG(week_vault), 0) AS avg_vault_cents,
+    // 8-week total non-cancelled vault principal purchased and typical term across completed weeks.
+    db
+      .prepare(
+        `SELECT COALESCE(SUM(principal_cents), 0) AS total_vault_cents,
+                COUNT(DISTINCT MIN(7, CAST((created_at - ?) / 604800 AS INTEGER))) AS vault_weeks,
                 (SELECT duration_days FROM investments
                  WHERE kid_id = ? AND status IN ('active', 'redeemed')
                    AND created_at >= ? AND created_at < ?
                  GROUP BY duration_days ORDER BY COUNT(*) DESC LIMIT 1) AS avg_vault_term
-         FROM (
-           SELECT SUM(principal_cents) AS week_vault,
-                  MIN(7, CAST((created_at - ?) / 604800 AS INTEGER)) AS week_num
-           FROM investments
-           WHERE kid_id = ? AND created_at >= ? AND created_at < ?
-           GROUP BY week_num
-         )`,
-        )
-        .bind(
-          kidId,
-          eightWeeksAgo,
-          currentWeekStart,
-          eightWeeksAgo,
-          kidId,
-          eightWeeksAgo,
-          currentWeekStart,
-        ),
+         FROM investments
+         WHERE kid_id = ? AND status IN ('active', 'redeemed')
+           AND created_at >= ? AND created_at < ?`,
+      )
+      .bind(
+        eightWeeksAgo,
+        kidId,
+        eightWeeksAgo,
+        currentWeekStart,
+        kidId,
+        eightWeeksAgo,
+        currentWeekStart,
+      ),
+  ];
+}
 
+function assemblePlannerInputs(
+  opts: {
+    todayYmd: string;
+    targetCents: number;
+    targetDate: string;
+    savingsCents: number;
+  },
+  raw: {
+    vaultRows: readonly InvestmentVaultRow[];
+    ledgerRows: readonly LedgerWeekRow[];
+    savingsHabit: SavingsHabitRow;
+    vaultHabit: VaultHabitRow;
+    choreRows?: readonly ChoreRow[];
+    rewardSpendRows?: readonly RewardSpendRow[];
+  },
+): GoalPlannerInputs {
+  const choreRows = raw.choreRows ?? [];
+  const rewardSpendRows = raw.rewardSpendRows ?? [];
+
+  // Build vault list for the planner (convert epoch seconds maturity to household YYYY-MM-DD).
+  const vaults: PlannerVault[] = raw.vaultRows.map((v) => ({
+    maturesOn: localDate(new Date(v.matures_at * 1000)),
+    principalCents: v.principal_cents,
+    payoutCents: v.maturity_cents,
+  }));
+
+  // Weekly income/spending medians over up to 8 completed weeks.
+  const incomeSeries = raw.ledgerRows.map((r) => r.income_cents);
+  const spendingSeries = raw.ledgerRows.map((r) => r.spending_cents);
+  const incomeCents = medianOf(incomeSeries);
+  const slowIncomeCents = percentileOf(incomeSeries, 25);
+  const spendingCents = medianOf(spendingSeries);
+  const activeWeeks = Math.min(
+    raw.ledgerRows.filter((r) => r.income_cents > 0 || r.spending_cents > 0).length,
+    8,
+  );
+
+  // Average payout per extra chore from repeatable chores the kid has headroom on.
+  const choreValueCents =
+    choreRows.length > 0
+      ? Math.round(choreRows.reduce((sum, r) => sum + r.value_cents, 0) / choreRows.length)
+      : 0;
+
+  // Per-chore headroom list for lever suggestions.
+  const choreHeadroom = choreRows.map((r) => ({
+    title: r.title,
+    valueCents: r.value_cents,
+    maxPerPeriod: r.max_per_period,
+  }));
+
+  // Weekly median spending per reward title for the "skip one" lever.
+  const spendingBreakdown = rewardSpendRows.map((r) => ({
+    title: r.title,
+    weeklyMedianCents: r.week_count > 0 ? Math.round(r.total_spent_cents / r.week_count) : 0,
+  }));
+
+  // Baseline plan: average weekly Savings deposit and vault purchases over active completed weeks.
+  const savingsWeeks = Math.max(activeWeeks, raw.savingsHabit.savings_weeks);
+  const vaultWeeks = Math.max(activeWeeks, raw.vaultHabit.vault_weeks);
+  const baselineVaultTerm = validVaultTerm(raw.vaultHabit.avg_vault_term) ?? 14;
+  const baselinePlan: PlannerPlan = {
+    savingsCents:
+      savingsWeeks > 0 ? Math.round(raw.savingsHabit.total_savings_cents / savingsWeeks) : 0,
+    vaultCents: vaultWeeks > 0 ? Math.round(raw.vaultHabit.total_vault_cents / vaultWeeks) : 0,
+    vaultTermDays: baselineVaultTerm,
+    extraChoresPerWeek: 0,
+    spendingCents,
+  };
+
+  return {
+    todayYmd: opts.todayYmd,
+    targetCents: opts.targetCents,
+    targetDate: opts.targetDate,
+    savingsCents: opts.savingsCents,
+    vaults,
+    incomeCents,
+    slowIncomeCents,
+    choreValueCents,
+    activeWeeks,
+    baselinePlan,
+    choreHeadroom,
+    spendingBreakdown,
+  };
+}
+
+/**
+ * Loads the core planner inputs plus an optional extra statement (such as `addedSince` for
+ * `getGoalNudge`) in a single D1 batch, skipping chore headroom and reward breakdown reads.
+ */
+export async function loadCorePlannerInputsWithExtra<T>(
+  db: D1Database,
+  kidId: number,
+  opts: {
+    todayYmd: string;
+    targetCents: number;
+    targetDate: string;
+    savingsCents: number;
+  },
+  extraStmt: D1PreparedStatement,
+): Promise<{ plannerInputs: GoalPlannerInputs; extraRows: T[] }> {
+  const { eightWeeksAgo, currentWeekStart } = plannerWindow(opts.todayYmd);
+  const coreStmts = prepareCorePlannerStatements(db, kidId, eightWeeksAgo, currentWeekStart);
+  const [vaultRes, ledgerRes, savingsHabitRes, vaultHabitRes, extraRes] = await db.batch([
+    ...coreStmts,
+    extraStmt,
+  ]);
+
+  const plannerInputs = assemblePlannerInputs(opts, {
+    vaultRows: (vaultRes?.results ?? []) as InvestmentVaultRow[],
+    ledgerRows: (ledgerRes?.results ?? []) as LedgerWeekRow[],
+    savingsHabit: (savingsHabitRes?.results?.[0] ?? {
+      total_savings_cents: 0,
+      savings_weeks: 0,
+    }) as SavingsHabitRow,
+    vaultHabit: (vaultHabitRes?.results?.[0] ?? {
+      total_vault_cents: 0,
+      vault_weeks: 0,
+      avg_vault_term: null,
+    }) as VaultHabitRow,
+  });
+  return { plannerInputs, extraRows: (extraRes?.results ?? []) as T[] };
+}
+
+/**
+ * Loads active goal summaries and baseline forecasts for multiple kids in at most 2 D1 batches
+ * total (1 batch when no kid has an active goal), eliminating N+1 loops in Parent Insights.
+ */
+export async function getGoalsForKids(
+  db: D1Database,
+  kidIds: readonly number[],
+  now: Date = new Date(),
+): Promise<Map<number, KidGoalForecastSummary>> {
+  const out = new Map<number, KidGoalForecastSummary>();
+  if (kidIds.length === 0) return out;
+
+  const at = Math.floor(now.getTime() / 1000);
+  const todayYmd = localDate(now);
+  const batch1Stmts: D1PreparedStatement[] = [];
+  for (const kidId of kidIds) {
+    batch1Stmts.push(
+      prepareUserMoneyStatement(db, kidId, at),
+      prepareActiveGoalStatement(db, kidId),
+    );
+  }
+  const batch1 = await db.batch(batch1Stmts);
+
+  interface ActiveKidGoal {
+    kidId: number;
+    money: ReturnType<typeof extractMoney>;
+    goalRow: GoalRow;
+  }
+  const activeKids: ActiveKidGoal[] = [];
+  for (let i = 0; i < kidIds.length; i += 1) {
+    const goalRow = (batch1[i * 2 + 1]?.results?.[0] ?? null) as GoalRow | null;
+    if (!goalRow) continue;
+    const money = extractMoney((batch1[i * 2]?.results?.[0] ?? null) as UserMoneyRow | null);
+    activeKids.push({ kidId: kidIds[i]!, money, goalRow });
+  }
+  if (activeKids.length === 0) return out;
+
+  // Batch 2: load core planner inputs (and reward purchase status when needed) for all active kids
+  // in a single D1 round trip.
+  const { eightWeeksAgo, currentWeekStart } = plannerWindow(todayYmd);
+  const batch2Stmts: D1PreparedStatement[] = [];
+  const offsets: { coreStart: number; purchaseIdx: number | null }[] = [];
+  for (const entry of activeKids) {
+    const coreStart = batch2Stmts.length;
+    batch2Stmts.push(
+      ...prepareCorePlannerStatements(db, entry.kidId, eightWeeksAgo, currentWeekStart),
+    );
+    let purchaseIdx: number | null = null;
+    if (entry.goalRow.kind === 'reward' && entry.goalRow.reward_id !== null) {
+      purchaseIdx = batch2Stmts.length;
+      batch2Stmts.push(
+        prepareGoalPurchaseStatement(
+          db,
+          entry.kidId,
+          entry.goalRow.reward_id,
+          entry.goalRow.created_at,
+        ),
+      );
+    }
+    offsets.push({ coreStart, purchaseIdx });
+  }
+  const batch2 = await db.batch(batch2Stmts);
+
+  for (let i = 0; i < activeKids.length; i += 1) {
+    const entry = activeKids[i]!;
+    const { coreStart, purchaseIdx } = offsets[i]!;
+    const purchase =
+      purchaseIdx !== null
+        ? parsePurchaseRows(
+            (batch2[purchaseIdx]?.results ?? []) as { status: 'pending' | 'approved' }[],
+          )
+        : 'none';
+    const goal = hydrateGoal(entry.goalRow, entry.money, purchase);
+    const plannerInputs = assemblePlannerInputs(
+      {
+        todayYmd,
+        targetCents: goal.targetCents,
+        targetDate: goal.targetDate,
+        savingsCents: entry.money.savingsCents,
+      },
+      {
+        vaultRows: (batch2[coreStart]?.results ?? []) as InvestmentVaultRow[],
+        ledgerRows: (batch2[coreStart + 1]?.results ?? []) as LedgerWeekRow[],
+        savingsHabit: (batch2[coreStart + 2]?.results?.[0] ?? {
+          total_savings_cents: 0,
+          savings_weeks: 0,
+        }) as SavingsHabitRow,
+        vaultHabit: (batch2[coreStart + 3]?.results?.[0] ?? {
+          total_vault_cents: 0,
+          vault_weeks: 0,
+          avg_vault_term: null,
+        }) as VaultHabitRow,
+      },
+    );
+    out.set(entry.kidId, {
+      goal,
+      savingsCents: entry.money.savingsCents,
+      vaultsCents: entry.money.vaultsCents,
+      countedCents: entry.money.countedCents,
+      forecast: forecastGoal(plannerInputs, plannerInputs.baselinePlan),
+    });
+  }
+  return out;
+}
+
+/**
+ * Assembles the PlannerInput and baseline PlannerPlan from the last 8 completed Monday-to-Sunday
+ * weeks (America/New_York). Used by GET /api/me/goal so the what-if panel can run in the browser
+ * on every control change. Bounded by per-kid indexes (ADR 0002).
+ */
+async function buildPlannerInputs(
+  db: D1Database,
+  kidId: number,
+  opts: {
+    todayYmd: string;
+    targetCents: number;
+    targetDate: string;
+    savingsCents: number;
+  },
+): Promise<GoalPlannerInputs> {
+  const { eightWeeksAgo, currentWeekStart } = plannerWindow(opts.todayYmd);
+  const [vaultStmt, ledgerStmt, savingsHabitStmt, vaultHabitStmt] = prepareCorePlannerStatements(
+    db,
+    kidId,
+    eightWeeksAgo,
+    currentWeekStart,
+  );
+
+  const [vaultRes, ledgerRes, choreRes, savingsHabitRes, vaultHabitRes, rewardSpendRes] =
+    await db.batch([
+      vaultStmt,
+      ledgerStmt,
+      // Repeatable assigned chores: title, effective per-kid payout, and headroom for lever suggestions.
+      db
+        .prepare(
+          `SELECT ct.title,
+                COALESCE(ca.value_cents, ct.value_cents) AS value_cents,
+                ct.max_per_period
+         FROM chore_assignments ca
+         JOIN chore_templates ct ON ct.id = ca.template_id
+         WHERE ca.kid_id = ? AND ca.starts_on <= ? AND (ca.ends_on IS NULL OR ca.ends_on >= ?)
+           AND ca.kind = 'recurring' AND ct.max_per_period > 1
+           AND ca.archived = 0 AND ct.archived = 0`,
+        )
+        .bind(kidId, opts.todayYmd, opts.todayYmd),
+      savingsHabitStmt,
+      vaultHabitStmt,
       // Top reward-kind spending items over the 8 completed weeks, by total amount spent descending.
       // Used by the "skip one <reward> a week" lever. At most 5 rows returned.
       db
@@ -491,98 +855,27 @@ async function buildPlannerInputs(
         .bind(eightWeeksAgo, kidId, eightWeeksAgo, currentWeekStart),
     ]);
 
-  const vaultRows = (vaultRes?.results ?? []) as InvestmentVaultRow[];
-  const ledgerRows = (ledgerRes?.results ?? []) as LedgerWeekRow[];
-  const choreRows = (choreRes?.results ?? []) as ChoreRow[];
-  const savingsHabit = (savingsHabitRes?.results?.[0] ?? {
-    avg_savings_cents: 0,
-  }) as { avg_savings_cents: number };
-  const vaultHabit = (vaultHabitRes?.results?.[0] ?? {
-    avg_vault_cents: 0,
-    avg_vault_term: null,
-  }) as HabitRow;
-  const rewardSpendRows = (rewardSpendRes?.results ?? []) as RewardSpendRow[];
-
-  // Build vault list for the planner (convert epoch seconds maturity to NY YYYY-MM-DD).
-  const vaults: PlannerVault[] = vaultRows.map((v) => ({
-    maturesOn: epochSecondsToYmd(v.matures_at),
-    principalCents: v.principal_cents,
-    payoutCents: v.maturity_cents,
-  }));
-
-  // Weekly income/spending medians over up to 8 completed weeks.
-  const incomeSeries = ledgerRows.map((r) => r.income_cents);
-  const spendingSeries = ledgerRows.map((r) => r.spending_cents);
-  const incomeCents = medianOf(incomeSeries);
-  const slowIncomeCents = percentileOf(incomeSeries, 25);
-  const spendingCents = medianOf(spendingSeries);
-  const activeWeeks = Math.min(
-    ledgerRows.filter((r) => r.income_cents > 0 || r.spending_cents > 0).length,
-    8,
-  );
-
-  // Average payout per extra chore from repeatable chores the kid has headroom on.
-  const choreValueCents =
-    choreRows.length > 0
-      ? Math.round(choreRows.reduce((sum, r) => sum + r.value_cents, 0) / choreRows.length)
-      : 0;
-
-  // Per-chore headroom list for lever suggestions.
-  const choreHeadroom = choreRows.map((r) => ({
-    title: r.title,
-    valueCents: r.value_cents,
-    maxPerPeriod: r.max_per_period,
-  }));
-
-  // Weekly median spending per reward title for the "skip one" lever.
-  // week_count is the number of distinct weeks the kid redeemed it; total / count ≈ weekly cost.
-  const spendingBreakdown = rewardSpendRows.map((r) => ({
-    title: r.title,
-    weeklyMedianCents: r.week_count > 0 ? Math.round(r.total_spent_cents / r.week_count) : 0,
-  }));
-
-  // Baseline plan: what the kid is currently doing on average.
-  const baselineVaultTerm = validVaultTerm(vaultHabit.avg_vault_term) ?? 14;
-  const baselinePlan: PlannerPlan = {
-    savingsCents: Math.round(savingsHabit.avg_savings_cents),
-    vaultCents: Math.round(vaultHabit.avg_vault_cents),
-    vaultTermDays: baselineVaultTerm,
-    extraChoresPerWeek: 0,
-    spendingCents,
-  };
-
-  const plannerInputs: GoalPlannerInputs = {
-    todayYmd: opts.todayYmd,
-    targetCents: opts.targetCents,
-    targetDate: opts.targetDate,
-    savingsCents: opts.savingsCents,
-    vaults,
-    incomeCents,
-    slowIncomeCents,
-    choreValueCents,
-    activeWeeks,
-    baselinePlan,
-    choreHeadroom,
-    spendingBreakdown,
-  };
-
-  return plannerInputs;
+  return assemblePlannerInputs(opts, {
+    vaultRows: (vaultRes?.results ?? []) as InvestmentVaultRow[],
+    ledgerRows: (ledgerRes?.results ?? []) as LedgerWeekRow[],
+    choreRows: (choreRes?.results ?? []) as ChoreRow[],
+    savingsHabit: (savingsHabitRes?.results?.[0] ?? {
+      total_savings_cents: 0,
+      savings_weeks: 0,
+    }) as SavingsHabitRow,
+    vaultHabit: (vaultHabitRes?.results?.[0] ?? {
+      total_vault_cents: 0,
+      vault_weeks: 0,
+      avg_vault_term: null,
+    }) as VaultHabitRow,
+    rewardSpendRows: (rewardSpendRes?.results ?? []) as RewardSpendRow[],
+  });
 }
 
 /** Converts a valid VaultTermDays from an arbitrary number, returning null for invalid values. */
 function validVaultTerm(raw: number | null | undefined): VaultTermDays | null {
   if (raw === 14 || raw === 30 || raw === 90) return raw;
   return null;
-}
-
-/** Converts a UTC epoch-seconds timestamp to a YYYY-MM-DD string in ET (UTC-5, good approximation). */
-function epochSecondsToYmd(epochSec: number): string {
-  // Offset by ET standard time (-5h = -18000 seconds). Close enough for vault maturity dates.
-  const d = new Date((epochSec - 18_000) * 1000);
-  const y = d.getUTCFullYear();
-  const m = String(d.getUTCMonth() + 1).padStart(2, '0');
-  const day = String(d.getUTCDate()).padStart(2, '0');
-  return `${y}-${m}-${day}`;
 }
 
 /** Returns the median of an array of numbers, or 0 for an empty array. */
@@ -614,16 +907,10 @@ async function goalPurchase(
   rewardId: number,
   since: number,
 ): Promise<GoalPurchase> {
-  const { results } = await db
-    .prepare(
-      `SELECT DISTINCT status FROM reward_redemptions
-       WHERE kid_id = ? AND reward_id = ? AND requested_at >= ?
-         AND status IN ('pending', 'approved')`,
-    )
-    .bind(kidId, rewardId, since)
-    .all<{ status: 'pending' | 'approved' }>();
-  if (results.some((r) => r.status === 'approved')) return 'approved';
-  return results.length > 0 ? 'pending' : 'none';
+  const { results } = await prepareGoalPurchaseStatement(db, kidId, rewardId, since).all<{
+    status: 'pending' | 'approved';
+  }>();
+  return parsePurchaseRows(results);
 }
 
 /**
@@ -802,7 +1089,8 @@ export async function completeGoal(
   if (row.status !== 'active') return { ok: false, reason: 'not_active' };
 
   // One active goal per kid (unique index), so the active goal is this one.
-  const { goal } = await getKidGoalPayload(db, input.kidId, input.now);
+  // Lightweight read only: skips recent goals, 8-week planner queries, and forecast simulation.
+  const { goal } = await getKidGoalState(db, input.kidId, input.now);
   if (!goal || goal.id !== input.goalId) return { ok: false, reason: 'not_active' };
   if (!goal.reached && goal.purchase !== 'approved') return { ok: false, reason: 'not_reached' };
 

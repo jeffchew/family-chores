@@ -13,7 +13,7 @@
 // Each reward is a preview Card: icon, title and limit on top, tags in the body, buttons in the footer.
 // Carbon Tabs split the list: Available (Buy), Pending (Cancel only), Received (read only).
 
-import { Fragment, useCallback, useEffect, useRef, useState } from 'react';
+import { Fragment, lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import {
   Button,
   InlineLoading,
@@ -46,6 +46,7 @@ import { IconBadge } from '../IconBadge';
 import { iconChoice } from '../icons';
 import { formatMaturityDateTime } from '../investments';
 import { playSound } from '../sounds';
+import { LazyViewErrorBoundary } from '../AppErrorBoundary';
 import {
   formatDollars,
   formatLongDate,
@@ -53,8 +54,13 @@ import {
   householdToday,
   toPickerDate,
 } from '../format';
-import { BuyInvestmentModal } from './BuyInvestmentModal';
-import { GoalSetDialog } from './GoalSetDialog';
+
+const BuyInvestmentModal = lazy(() =>
+  import('./BuyInvestmentModal').then((m) => ({ default: m.BuyInvestmentModal })),
+);
+const GoalSetDialog = lazy(() =>
+  import('./GoalSetDialog').then((m) => ({ default: m.GoalSetDialog })),
+);
 
 // The longest note a kid can add when asking to buy. Must match the Worker (500).
 const COMMENT_MAX = 500;
@@ -591,36 +597,58 @@ export function Shop({
       )}
 
       {investingOpen && (
-        <BuyInvestmentModal
-          availableCents={availableCents}
-          savingsCents={savingsCents}
-          preview={preview}
-          onClose={() => setInvestingOpen(false)}
-          onDone={(res) => {
-            setInvestingOpen(false);
-            setVaultOpenedMsg(
-              `Opened a ${formatDollars(res.principalCents)} Time Vault — matures ${formatMaturityDateTime(res.maturesAt)} for ${formatDollars(res.maturityCents)}.`,
-            );
-            setReload((n) => n + 1);
-            onChanged?.();
-          }}
-        />
+        <LazyViewErrorBoundary
+          title="Could not open Time Vault dialog."
+          offlineTitle="Opening a Time Vault needs a connection."
+          backLabel="Close"
+          onBack={() => setInvestingOpen(false)}
+          overlay
+          overlayLabel="Open a Time Vault"
+        >
+          <Suspense fallback={<InlineLoading description="Loading Time Vault dialog" />}>
+            <BuyInvestmentModal
+              availableCents={availableCents}
+              savingsCents={savingsCents}
+              preview={preview}
+              onClose={() => setInvestingOpen(false)}
+              onDone={(res) => {
+                setInvestingOpen(false);
+                setVaultOpenedMsg(
+                  `Opened a ${formatDollars(res.principalCents)} Time Vault — matures ${formatMaturityDateTime(res.maturesAt)} for ${formatDollars(res.maturityCents)}.`,
+                );
+                setReload((n) => n + 1);
+                onChanged?.();
+              }}
+            />
+          </Suspense>
+        </LazyViewErrorBoundary>
       )}
 
       {savingFor && goalData && (
-        <GoalSetDialog
-          initialRewardId={savingFor.id}
-          countedCents={goalData.countedCents}
-          preview={preview}
-          plannerInputs={goalData.plannerInputs ?? undefined}
-          onClose={() => setSavingFor(null)}
-          onDone={() => {
-            setSavingFor(null);
-            setGoalSetMsg(`Goal set: saving for ${savingFor.title}.`);
-            setReload((n) => n + 1);
-            onChanged?.();
-          }}
-        />
+        <LazyViewErrorBoundary
+          title="Could not open goal dialog."
+          offlineTitle="Setting a goal needs a connection."
+          backLabel="Close"
+          onBack={() => setSavingFor(null)}
+          overlay
+          overlayLabel="Set a savings goal"
+        >
+          <Suspense fallback={<InlineLoading description="Loading goal dialog" />}>
+            <GoalSetDialog
+              initialRewardId={savingFor.id}
+              countedCents={goalData.countedCents}
+              preview={preview}
+              plannerInputs={goalData.plannerInputs ?? undefined}
+              onClose={() => setSavingFor(null)}
+              onDone={() => {
+                setSavingFor(null);
+                setGoalSetMsg(`Goal set: saving for ${savingFor.title}.`);
+                setReload((n) => n + 1);
+                onChanged?.();
+              }}
+            />
+          </Suspense>
+        </LazyViewErrorBoundary>
       )}
 
       <Modal

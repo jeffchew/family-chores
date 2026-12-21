@@ -11,7 +11,7 @@ import { INVESTMENT_TERM_PRESETS, isInvestmentPrincipalRefType } from '../invest
 import { localDate } from '../recurrence';
 import { isSavingsPointTransferRefType } from '../savings';
 import { nyDayStartEpoch } from './chatQueries';
-import { getKidGoalPayload, type GoalKind, type GoalPurchase } from './goals';
+import { getGoalsForKids, type GoalKind, type GoalPurchase } from './goals';
 import { getInvestingTotalsByKid, type InvestmentStatus } from './investments';
 import { evaluateKidSavings, SAVINGS_FAST_PATH_LIMIT, type RawSavingsRow } from './savings';
 
@@ -1278,39 +1278,40 @@ export async function getParentInvestmentInsights(
     activeCount: activeCountByKid.get(k.id) ?? 0,
   }));
 
-  // Read-only goal per scoped kid (ADR 0041 step 7). One goal read per kid, the same bounded
-  // read the kid's own Goal screen uses, so the figures match what the kid sees.
-  const goals: ParentGoalInsight[] = await Promise.all(
-    scopedKids.map(async (kid) => {
-      const payload = await getKidGoalPayload(db, kid.id, now);
-      const { goal, forecast } = payload;
-      return {
-        kidId: kid.id,
-        kidName: kid.displayName,
-        kidAvatarVersion: kid.avatarVersion,
-        goal:
-          goal && forecast
-            ? {
-                id: goal.id,
-                kind: goal.kind,
-                title: goal.title,
-                targetCents: goal.targetCents,
-                targetDate: goal.targetDate,
-                countedCents: payload.countedCents,
-                savingsCents: payload.savingsCents,
-                vaultsCents: payload.vaultsCents,
-                reached: goal.reached,
-                status: forecast.status,
-                projectedDate: forecast.expected.projectedDate,
-                gapCents: forecast.gapCents,
-                confidence: forecast.confidence,
-                purchase: goal.purchase,
-                rewardOffered: goal.reward ? goal.reward.offered : null,
-              }
-            : null,
-      };
-    }),
+  // Read-only goal per scoped kid (ADR 0041 step 7). Batched across all scoped kids in at most
+  // 2 D1 round trips using the same planner math as the kid's own Goal screen.
+  const goalsByKid = await getGoalsForKids(
+    db,
+    scopedKids.map((k) => k.id),
+    now,
   );
+  const goals: ParentGoalInsight[] = scopedKids.map((kid) => {
+    const summary = goalsByKid.get(kid.id);
+    return {
+      kidId: kid.id,
+      kidName: kid.displayName,
+      kidAvatarVersion: kid.avatarVersion,
+      goal: summary
+        ? {
+            id: summary.goal.id,
+            kind: summary.goal.kind,
+            title: summary.goal.title,
+            targetCents: summary.goal.targetCents,
+            targetDate: summary.goal.targetDate,
+            countedCents: summary.countedCents,
+            savingsCents: summary.savingsCents,
+            vaultsCents: summary.vaultsCents,
+            reached: summary.goal.reached,
+            status: summary.forecast.status,
+            projectedDate: summary.forecast.expected.projectedDate,
+            gapCents: summary.forecast.gapCents,
+            confidence: summary.forecast.confidence,
+            purchase: summary.goal.purchase,
+            rewardOffered: summary.goal.reward ? summary.goal.reward.offered : null,
+          }
+        : null,
+    };
+  });
 
   return {
     kidId: options.kidId ?? null,

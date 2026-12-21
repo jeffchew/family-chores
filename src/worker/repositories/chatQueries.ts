@@ -466,35 +466,40 @@ export async function queryTransfers(db: D1Database, actor: Actor, filter: Trans
       senderIds = allKids.map((k) => k.id);
     }
 
-    for (const fromId of senderIds) {
-      const { results } = await db
-        .prepare(
-          `SELECT t.id, t.from_kid_id, f.display_name AS from_name,
-                  t.to_kid_id, r.display_name AS to_name,
-                  t.amount_cents, t.status, t.comment, t.review_comment,
-                  t.requested_at, t.reviewed_at
-           FROM transfers t
-           JOIN users f ON f.id = t.from_kid_id
-           JOIN users r ON r.id = t.to_kid_id
-           WHERE t.from_kid_id = ?
-           ORDER BY t.requested_at DESC
-           LIMIT ?`,
-        )
-        .bind(fromId, MAX_SCAN_ROWS_PER_KID)
-        .all<RawTransfer>();
+    if (senderIds.length > 0) {
+      const batchResults = await db.batch(
+        senderIds.map((fromId) =>
+          db
+            .prepare(
+              `SELECT t.id, t.from_kid_id, f.display_name AS from_name,
+                      t.to_kid_id, r.display_name AS to_name,
+                      t.amount_cents, t.status, t.comment, t.review_comment,
+                      t.requested_at, t.reviewed_at
+               FROM transfers t
+               JOIN users f ON f.id = t.from_kid_id
+               JOIN users r ON r.id = t.to_kid_id
+               WHERE t.from_kid_id = ?
+               ORDER BY t.requested_at DESC
+               LIMIT ?`,
+            )
+            .bind(fromId, MAX_SCAN_ROWS_PER_KID),
+        ),
+      );
 
-      for (const row of results) {
-        if (!matchesCommon(row)) continue;
-        if (filter.betweenKidIds) {
-          const [a, b] = filter.betweenKidIds;
-          const pairMatch =
-            (row.from_kid_id === a && row.to_kid_id === b) ||
-            (row.from_kid_id === b && row.to_kid_id === a);
-          if (!pairMatch) continue;
-        } else if (typeof filter.toKidId === 'number' && row.to_kid_id !== filter.toKidId) {
-          continue;
+      for (const res of batchResults) {
+        for (const row of (res?.results ?? []) as RawTransfer[]) {
+          if (!matchesCommon(row)) continue;
+          if (filter.betweenKidIds) {
+            const [a, b] = filter.betweenKidIds;
+            const pairMatch =
+              (row.from_kid_id === a && row.to_kid_id === b) ||
+              (row.from_kid_id === b && row.to_kid_id === a);
+            if (!pairMatch) continue;
+          } else if (typeof filter.toKidId === 'number' && row.to_kid_id !== filter.toKidId) {
+            continue;
+          }
+          seen.set(row.id, row);
         }
-        seen.set(row.id, row);
       }
     }
   }
@@ -904,53 +909,61 @@ export async function listChoresAndRewardsForChat(
     archived: boolean;
   }[] = [];
 
-  for (const kid of kids) {
-    const [choreRes, rewardRes] = await db.batch([
-      db
-        .prepare(
-          `SELECT a.kid_id, t.title, t.description, t.category,
-                  COALESCE(a.value_cents, t.value_cents) AS value_cents, t.max_per_period,
-                  a.kind, a.cadence_json,
-                  CASE WHEN a.archived = 1 OR t.archived = 1 THEN 1 ELSE 0 END AS archived
-           FROM chore_assignments a
-           JOIN chore_templates t ON t.id = a.template_id
-           WHERE a.kid_id = ? ${includeArchived ? '' : 'AND a.archived = 0 AND t.archived = 0'}
-           ORDER BY t.title COLLATE NOCASE`,
-        )
-        .bind(kid.id),
-      db
-        .prepare(
-          `SELECT rk.kid_id, r.title, r.description, r.price_cents, r.daily_limit, r.archived
-           FROM reward_kids rk
-           JOIN rewards r ON r.id = rk.reward_id
-           WHERE rk.kid_id = ? ${includeArchived ? '' : 'AND r.archived = 0'}
-           ORDER BY r.price_cents, r.title COLLATE NOCASE`,
-        )
-        .bind(kid.id),
-    ]);
-
-    for (const c of (choreRes?.results ?? []) as RawChore[]) {
-      chores.push({
-        kidName: nameById.get(c.kid_id) ?? 'Unknown',
-        title: c.title,
-        description: c.description,
-        category: c.category,
-        valueCents: c.value_cents,
-        maxPerPeriod: c.max_per_period,
-        kind: c.kind,
-        cadence: c.cadence_json,
-        archived: c.archived === 1,
-      });
+  if (kids.length > 0) {
+    const statements: D1PreparedStatement[] = [];
+    for (const kid of kids) {
+      statements.push(
+        db
+          .prepare(
+            `SELECT a.kid_id, t.title, t.description, t.category,
+                    COALESCE(a.value_cents, t.value_cents) AS value_cents, t.max_per_period,
+                    a.kind, a.cadence_json,
+                    CASE WHEN a.archived = 1 OR t.archived = 1 THEN 1 ELSE 0 END AS archived
+             FROM chore_assignments a
+             JOIN chore_templates t ON t.id = a.template_id
+             WHERE a.kid_id = ? ${includeArchived ? '' : 'AND a.archived = 0 AND t.archived = 0'}
+             ORDER BY t.title COLLATE NOCASE`,
+          )
+          .bind(kid.id),
+        db
+          .prepare(
+            `SELECT rk.kid_id, r.title, r.description, r.price_cents, r.daily_limit, r.archived
+             FROM reward_kids rk
+             JOIN rewards r ON r.id = rk.reward_id
+             WHERE rk.kid_id = ? ${includeArchived ? '' : 'AND r.archived = 0'}
+             ORDER BY r.price_cents, r.title COLLATE NOCASE`,
+          )
+          .bind(kid.id),
+      );
     }
-    for (const r of (rewardRes?.results ?? []) as RawReward[]) {
-      rewards.push({
-        kidName: nameById.get(r.kid_id) ?? 'Unknown',
-        title: r.title,
-        description: r.description,
-        priceCents: r.price_cents,
-        dailyLimit: r.daily_limit,
-        archived: r.archived === 1,
-      });
+
+    const batchResults = await db.batch(statements);
+    for (let i = 0; i < kids.length; i += 1) {
+      const choreRes = batchResults[i * 2];
+      const rewardRes = batchResults[i * 2 + 1];
+      for (const c of (choreRes?.results ?? []) as RawChore[]) {
+        chores.push({
+          kidName: nameById.get(c.kid_id) ?? 'Unknown',
+          title: c.title,
+          description: c.description,
+          category: c.category,
+          valueCents: c.value_cents,
+          maxPerPeriod: c.max_per_period,
+          kind: c.kind,
+          cadence: c.cadence_json,
+          archived: c.archived === 1,
+        });
+      }
+      for (const r of (rewardRes?.results ?? []) as RawReward[]) {
+        rewards.push({
+          kidName: nameById.get(r.kid_id) ?? 'Unknown',
+          title: r.title,
+          description: r.description,
+          priceCents: r.price_cents,
+          dailyLimit: r.daily_limit,
+          archived: r.archived === 1,
+        });
+      }
     }
   }
 

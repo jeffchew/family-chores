@@ -136,7 +136,7 @@ export function Investments({
   refresh,
   onChanged,
   onAskAssistant,
-  theme = 'g10',
+  theme = 'g100',
   initialPane,
 }: InvestmentsProps) {
   const previewId = preview?.id;

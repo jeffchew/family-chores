@@ -14,7 +14,7 @@ import {
   Suspense,
   useCallback,
   useMemo,
-  useReducer,
+  useState,
 } from 'react';
 import type { EChartsCoreOption } from 'echarts/core';
 import { palettesDark, palettesLight } from '@carbon/echarts-theme';
@@ -36,12 +36,13 @@ import {
   Subtract,
   Target,
 } from '@carbon/icons-react';
+import { LazyViewErrorBoundary } from '../AppErrorBoundary';
 import type { AppCarbonTheme } from '../components/EChart';
 import { formatDate, formatDollars } from '../format';
 import { INVESTMENT_TERM_PRESETS } from '../investments';
 import {
+  classifyStatus,
   daysSooner,
-  forecastGoal,
   type PlannerInput,
   type PlannerPlan,
   projectPlan,
@@ -256,16 +257,19 @@ interface ChartColors {
   band: string;
   noGrowth: string;
   whatIf: string;
+  target: string;
 }
 
 /** One palette for the chart and its key, so the swatches always match the lines. */
 function chartColors(theme: AppCarbonTheme): ChartColors {
-  const palette = theme === 'g100' ? palettesDark.categorical : palettesLight.categorical;
+  const paletteSet = theme === 'g100' ? palettesDark : palettesLight;
+  const palette = paletteSet.categorical;
   return {
     expected: palette[0] ?? '#4589ff',
     band: palette[1] ?? '#78a9ff',
     noGrowth: palette[2] ?? '#a8c8ff',
-    whatIf: '#42be65',
+    whatIf: palette[6] ?? '#42be65',
+    target: paletteSet.alert[2] ?? '#f1c21b',
   };
 }
 
@@ -479,7 +483,7 @@ export function buildChartOption(
       markLine: {
         silent: true,
         symbol: 'none',
-        lineStyle: { color: 'var(--cds-support-warning)', type: 'dashed', width: 1 },
+        lineStyle: { color: colors.target, type: 'dashed', width: 1 },
         data: [
           {
             name: `Target ${formatDollars(goal.targetCents)}`,
@@ -698,18 +702,27 @@ function buildLevers(
   };
 
   // "More chores" ideas, one per repeatable chore with headroom.
+  // Credit the specific chore's payout directly to weekly income and Savings instead of adding an
+  // average-priced extra chore, so high-payout chores are not clamped by a lower average chore value.
   if (whatIf.extraChoresPerWeek < MAX_EXTRA_CHORES) {
-    for (const chore of plannerInputs.choreHeadroom) {
-      add(
-        `chore-${chore.title}`,
-        <IncreaseLevel size={16} aria-hidden="true" />,
-        `Do 1 more "${chore.title}" a week (+${formatDollars(chore.valueCents)}/week into Savings)`,
-        {
-          ...whatIf,
-          extraChoresPerWeek: whatIf.extraChoresPerWeek + 1,
-          savingsCents: whatIf.savingsCents + chore.valueCents,
-        },
-      );
+    for (let i = 0; i < plannerInputs.choreHeadroom.length; i += 1) {
+      const chore = plannerInputs.choreHeadroom[i]!;
+      if (chore.valueCents <= 0) continue;
+      const choreInput: PlannerInput = {
+        ...input,
+        incomeCents: input.incomeCents + chore.valueCents,
+      };
+      const next: WhatIfState = {
+        ...whatIf,
+        savingsCents: whatIf.savingsCents + chore.valueCents,
+      };
+      levers.push({
+        key: `chore-${i}-${chore.title}`,
+        icon: <IncreaseLevel size={16} aria-hidden="true" />,
+        text: `Do 1 more "${chore.title}" a week (+${formatDollars(chore.valueCents)}/week into Savings)`,
+        next,
+        impact: impactDays(current, projectPlan(choreInput, planFromState(next))),
+      });
     }
   }
 
@@ -823,6 +836,7 @@ interface GoalPaneProps {
  */
 export function GoalPane({ data, theme, onSetGoal, onCancelGoal, onCompleteGoal }: GoalPaneProps) {
   const { goal, countedCents, plannerInputs, forecast } = data;
+  const [chartRetry, setChartRetry] = useState(0);
 
   // What-if state: starts at the baseline plan, reset when the goal changes.
   const baselineState: WhatIfState = useMemo(
@@ -845,9 +859,26 @@ export function GoalPane({ data, theme, onSetGoal, onCancelGoal, onCompleteGoal 
     [plannerInputs],
   );
 
-  const [whatIf, dispatchWhatIf] = useReducer(whatIfReducer, baselineState);
+  // What-if draft: keyed by the active goal and baseline plan so any refresh, deposit, or goal
+  // change resets cleanly to the fresh baseline without a state-syncing effect.
+  const baselineKey = `${goal?.id ?? 'none'}:${baselineState.savingsCents}:${baselineState.vaultCents}:${baselineState.vaultTermDays}:${baselineState.extraChoresPerWeek}:${baselineState.spendingCents}`;
+  const [whatIfDraft, setWhatIfDraft] = useState<{ baseKey: string; state: WhatIfState } | null>(
+    null,
+  );
+  const whatIf =
+    whatIfDraft && whatIfDraft.baseKey === baselineKey ? whatIfDraft.state : baselineState;
 
-  // Rerun the planner in the browser for every what-if change.
+  const dispatchWhatIf = useCallback(
+    (action: WhatIfAction) => {
+      setWhatIfDraft((prev) => {
+        const current = prev && prev.baseKey === baselineKey ? prev.state : baselineState;
+        return { baseKey: baselineKey, state: whatIfReducer(current, action) };
+      });
+    },
+    [baselineKey, baselineState],
+  );
+
+  // Rerun the single expected projection in the browser for every what-if change.
   const whatIfResult = useMemo(() => {
     if (!plannerInputs) return null;
     const input = inputFromApi(plannerInputs);
@@ -869,13 +900,17 @@ export function GoalPane({ data, theme, onSetGoal, onCancelGoal, onCompleteGoal 
     return daysSooner(baselineProjection, whatIfResult);
   }, [forecast, whatIfResult]);
 
-  // The what-if forecast (full: status, gap, etc.) for the what-if's projected date chip.
-  const whatIfForecast = useMemo(() => {
-    if (!plannerInputs) return null;
-    const input = inputFromApi(plannerInputs);
-    const plan = planFromState(whatIf);
-    return forecastGoal(input, plan);
-  }, [plannerInputs, whatIf]);
+  // Classify the what-if plan from its single projection (no redundant slow/noGrowth/pace search).
+  const whatIfStatus = useMemo(() => {
+    if (!plannerInputs || !whatIfResult) return null;
+    const startCounted = whatIfResult.series[0]?.countedCents ?? countedCents;
+    return classifyStatus(
+      startCounted,
+      plannerInputs.targetCents,
+      whatIfResult.projectedDate,
+      plannerInputs.targetDate,
+    );
+  }, [plannerInputs, whatIfResult, countedCents]);
 
   // Check whether the what-if differs from baseline (to decide whether to show the ghost line).
   const isWhatIfChanged = useMemo(() => {
@@ -889,8 +924,8 @@ export function GoalPane({ data, theme, onSetGoal, onCancelGoal, onCompleteGoal 
   }, [whatIf, baselineState]);
 
   const handleResetWhatIf = useCallback(() => {
-    dispatchWhatIf({ type: 'set', state: baselineState });
-  }, [baselineState]);
+    setWhatIfDraft(null);
+  }, []);
 
   const chartOption = useMemo(() => {
     if (!goal || !forecast) return null;
@@ -928,8 +963,8 @@ export function GoalPane({ data, theme, onSetGoal, onCancelGoal, onCompleteGoal 
   const isReached = goal.reached;
   const isBought = goal.kind === 'reward' && goal.purchase === 'approved';
   const canComplete = isReached || isBought;
-  // Only dollar-amount goals can be edited. A reward goal is tied to its reward's price.
-  const canEditGoal = goal.kind === 'amount';
+  // Amount goals edit name, target, and date; reward goals edit target date only (ADR 0041).
+  const canEditGoal = true;
 
   // Slider scales. Extra chores move in steps of one average chore's pay.
   const moneyMaxDollars = plannerInputs ? sliderMaxDollars(plannerInputs, whatIf) : 20;
@@ -944,7 +979,7 @@ export function GoalPane({ data, theme, onSetGoal, onCancelGoal, onCompleteGoal 
     whatIf.savingsCents + whatIf.vaultCents - totalIncomeCents + whatIf.spendingCents,
   );
   // Off target when the what-if plan lands after the goal date.
-  const offTarget = whatIfForecast?.status === 'behind';
+  const offTarget = whatIfStatus === 'behind';
   const leftOverCents = Math.max(
     0,
     totalIncomeCents - whatIf.savingsCents - whatIf.vaultCents - whatIf.spendingCents,
@@ -1015,20 +1050,16 @@ export function GoalPane({ data, theme, onSetGoal, onCancelGoal, onCompleteGoal 
 
           {/* Goal readout: says what the date is, so it never stands alone */}
           <div className="goal-whatif-result" aria-live="polite">
-            {whatIfForecast?.expected.projectedDate &&
-            whatIfForecast.expected.reachedDay !== null ? (
+            {whatIfResult?.projectedDate && whatIfResult.reachedDay !== null ? (
               <>
                 <span className="chore-meta">At this pace you&apos;ll reach your goal in</span>
                 <span
                   className={`goal-whatif-days ${offTarget ? 'goal-whatif-days-off' : ''}`}
                   data-testid="goal-whatif-days"
                 >
-                  {whatIfForecast.expected.reachedDay}{' '}
-                  {whatIfForecast.expected.reachedDay === 1 ? 'day' : 'days'}
+                  {whatIfResult.reachedDay} {whatIfResult.reachedDay === 1 ? 'day' : 'days'}
                 </span>
-                <span className="goal-whatif-date">
-                  ({formatDate(whatIfForecast.expected.projectedDate)})
-                </span>
+                <span className="goal-whatif-date">({formatDate(whatIfResult.projectedDate)})</span>
                 <div className="goal-whatif-result-row">
                   <Tag size="sm" type={offTarget ? 'red' : 'green'}>
                     {offTarget ? 'Off track' : 'On track'}
@@ -1187,9 +1218,17 @@ export function GoalPane({ data, theme, onSetGoal, onCancelGoal, onCompleteGoal 
           </div>
           {/* The wrapper clips the SVG so it can never spill past the tile on a narrow screen. */}
           <div className="goal-chart-wrap">
-            <Suspense fallback={<InlineLoading description="Loading chart" />}>
-              <EChart option={chartOption} theme={theme} height={280} ariaLabel={ariaLabel} />
-            </Suspense>
+            <LazyViewErrorBoundary
+              key={chartRetry}
+              title="Could not load forecast chart."
+              offlineTitle="Forecast chart needs a connection."
+              backLabel="Try again"
+              onBack={() => setChartRetry((n) => n + 1)}
+            >
+              <Suspense fallback={<InlineLoading description="Loading chart" />}>
+                <EChart option={chartOption} theme={theme} height={280} ariaLabel={ariaLabel} />
+              </Suspense>
+            </LazyViewErrorBoundary>
           </div>
           <ChartKey
             theme={theme}

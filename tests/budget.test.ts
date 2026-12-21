@@ -111,6 +111,7 @@ async function plan(sql: string, ...binds: unknown[]): Promise<string[]> {
 
 let parent: Caller;
 let kid: Caller;
+let ben: Caller;
 
 // Seeded size: chores per kid, and days of ledger history.
 const CHORES = 8;
@@ -120,7 +121,7 @@ beforeAll(async () => {
   await resetAuthTables();
   parent = await signedIn('parent', 'Pat');
   kid = await signedIn('kid', 'Ava');
-  const ben = await signedIn('kid', 'Ben');
+  ben = await signedIn('kid', 'Ben');
 
   // A realistic set of daily chores for both kids.
   for (let i = 0; i < CHORES; i += 1) {
@@ -238,6 +239,45 @@ describe('request budgets on a seeded household', () => {
     expect(cost.status).toBe(200);
     expect(cost.queries).toBeLessThanOrEqual(4);
     expect(cost.rowsRead).toBeLessThanOrEqual(100);
+  });
+
+  it('keeps savings goal, weekly nudge, and multi-kid parent goal insights within D1 budgets (ADR 0041)', async () => {
+    const future = new Date(Date.now() + 90 * 86_400_000).toISOString().slice(0, 10);
+    for (const [i, who] of [kid, ben].entries()) {
+      const created = await call('POST', '/api/me/goal', {
+        as: who,
+        body: {
+          kind: 'amount',
+          title: `Goal ${i}`,
+          targetCents: 20_000,
+          targetDate: future,
+          clientId: `budget-goal-000${i}`,
+        },
+      });
+      expect(created.status).toBe(201);
+    }
+
+    // Active goal + 8-week planner inputs against 400 days of seeded ledger history.
+    const goalCost = await measure('GET', '/api/me/goal', kid);
+    expect(goalCost.status).toBe(200);
+    expect(goalCost.queries).toBeLessThanOrEqual(4);
+    expect(goalCost.rowsRead).toBeLessThanOrEqual(250);
+    expect(goalCost.rowsWritten).toBe(0);
+
+    // Home weekly nudge: 1 session + 1 goal state batch + 1 planner+addedSince batch.
+    const nudgeCost = await measure('GET', '/api/me/goal/nudge', kid);
+    expect(nudgeCost.status).toBe(200);
+    expect(nudgeCost.queries).toBeLessThanOrEqual(4);
+    expect(nudgeCost.rowsRead).toBeLessThanOrEqual(200);
+    expect(nudgeCost.rowsWritten).toBe(0);
+
+    // Parent Investment Insights with 2 kids having active goals must batch goals in constant
+    // round trips (no per-kid N+1).
+    const insightsCost = await measure('GET', '/api/admin/insights/investments', parent);
+    expect(insightsCost.status).toBe(200);
+    expect(insightsCost.queries).toBeLessThanOrEqual(7);
+    expect(insightsCost.rowsRead).toBeLessThanOrEqual(450);
+    expect(insightsCost.rowsWritten).toBe(0);
   });
 });
 
@@ -495,5 +535,28 @@ describe('query plans on the big tables', () => {
       '2026-10-01',
     );
     expect(pruneExpired.join('\n')).toContain('chore_occurrences_expired_due');
+  });
+
+  it('reads active and recent resolved savings goals through dedicated partial indexes (ADR 0041)', async () => {
+    const activeGoal = await plan(
+      `SELECT id, kind, title, target_cents, target_date
+       FROM savings_goals
+       WHERE kid_id = ? AND status = 'active'`,
+      kid.id,
+    );
+    expect(scansTable(activeGoal, 'savings_goals')).toBe(false);
+    expect(activeGoal.join('\n')).toContain('savings_goals_one_active');
+
+    const recentGoals = await plan(
+      `SELECT id, kind, title, target_cents, target_date, status, created_at, resolved_at
+       FROM savings_goals
+       WHERE kid_id = ? AND status <> 'active'
+       ORDER BY resolved_at DESC, id DESC
+       LIMIT 5`,
+      kid.id,
+    );
+    expect(scansTable(recentGoals, 'savings_goals')).toBe(false);
+    expect(recentGoals.join('\n')).toContain('savings_goals_kid_resolved');
+    expect(recentGoals.join('\n')).not.toContain('TEMP B-TREE');
   });
 });

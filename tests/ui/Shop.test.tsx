@@ -252,7 +252,7 @@ describe('Shop money', () => {
     await screen.findByText('Ice cream');
     expect(screen.queryByText('Save up to $5.00 to open a Time Vault.')).toBeNull();
     await u.click(pageButton('Invest now'));
-    expect(screen.getByText('spendable 499 savings 500')).toBeTruthy();
+    expect(await screen.findByText('spendable 499 savings 500')).toBeTruthy();
   });
 
   it('confirms a new Time Vault with its dollar amounts, reloads and tells the screen above', async () => {
@@ -729,7 +729,7 @@ describe('Shop in a parent’s "View as kid" preview', () => {
     render(<Shop preview={preview} savingsCents={900} />);
     await screen.findByText('Ice cream');
     await u.click(pageButton('Invest now'));
-    expect(screen.getByText('spendable 1000 savings 900')).toBeTruthy();
+    expect(await screen.findByText('spendable 1000 savings 900')).toBeTruthy();
   });
 });
 
@@ -799,7 +799,7 @@ describe('Shop "Save for this" (ADR 0041)', () => {
     serveGoal(tooPricey({ id: 9, title: 'Lego set' }), noGoal);
     render(<Shop onChanged={onChanged} />);
     await u.click(await screen.findByRole('button', { name: 'Save for this' }));
-    expect(screen.getByText('reward 9 counted 400 kid me')).toBeTruthy();
+    expect(await screen.findByText('reward 9 counted 400 kid me')).toBeTruthy();
 
     const reads = callsTo(apiMock, 'GET').length;
     await u.click(screen.getByRole('button', { name: 'finish goal' }));
@@ -814,7 +814,7 @@ describe('Shop "Save for this" (ADR 0041)', () => {
     serveGoal(tooPricey(), noGoal);
     render(<Shop />);
     await u.click(await screen.findByRole('button', { name: 'Save for this' }));
-    await u.click(screen.getByRole('button', { name: 'close goal' }));
+    await u.click(await screen.findByRole('button', { name: 'close goal' }));
     expect(screen.queryByRole('dialog', { name: 'Goal dialog' })).toBeNull();
     expect(screen.queryByText(/Goal set:/)).toBeNull();
   });
@@ -826,6 +826,6 @@ describe('Shop "Save for this" (ADR 0041)', () => {
     await u.click(await screen.findByRole('button', { name: 'Save for this' }));
     expect(getKidGoalMock).toHaveBeenCalledWith(7);
     expect(getKidGoalMock).not.toHaveBeenCalledWith(undefined);
-    expect(screen.getByText('reward 1 counted 400 kid 7')).toBeTruthy();
+    expect(await screen.findByText('reward 1 counted 400 kid 7')).toBeTruthy();
   });
 });

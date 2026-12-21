@@ -26,6 +26,7 @@ import {
 import { api, type Me } from '../api';
 import { Avatar } from '../Avatar';
 import { LazyViewErrorBoundary } from '../AppErrorBoundary';
+import type { AppCarbonTheme } from '../components/EChart';
 import { formatDollars } from '../format';
 import { useAppRefresh } from '../useStaleRefresh';
 import { KidHome } from './Home';
@@ -69,6 +70,8 @@ interface KidScreensProps {
   /** The open screen. App.tsx owns it so it survives a trip to My settings. */
   view: KidView;
   onView: (view: KidView) => void;
+  /** Active Carbon theme, forwarded to Investments so the Goal chart matches light/dark mode. */
+  theme?: AppCarbonTheme;
   /** Opens the read-only Assistant with an optional pre-filled prompt (ADR 0034). */
   onAskAssistant?: (prompt: string) => void;
   /** Opens My progress straight to the Achievements Trophy Case (ADR 0036). */
@@ -85,6 +88,7 @@ export function KidScreens({
   onExit,
   view,
   onView,
+  theme = 'g100',
   onAskAssistant,
   onOpenAchievements,
 }: KidScreensProps) {
@@ -324,6 +328,7 @@ export function KidScreens({
                     refresh={refresh}
                     onChanged={() => setRefresh((n) => n + 1)}
                     onAskAssistant={onAskAssistant}
+                    theme={theme}
                     initialPane={investmentsPane}
                   />
                 </Suspense>

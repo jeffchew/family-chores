@@ -13,8 +13,8 @@
 // household day, on this device only (nothing is sent to the server).
 // Run by: Home.tsx (KidHome), for a kid and for a parent's View-as-kid preview. Never on a
 // parent's own Home. Online only: offline, or on any failure, the card is simply not shown.
-import { useCallback, useEffect, useState, type ReactNode } from 'react';
-import { Button, InlineNotification, ProgressBar, Tag, Tile } from '@carbon/react';
+import { lazy, Suspense, useCallback, useEffect, useState, type ReactNode } from 'react';
+import { Button, InlineLoading, InlineNotification, ProgressBar, Tag, Tile } from '@carbon/react';
 import { Flag } from '@carbon/icons-react';
 import {
   completeGoal,
@@ -26,11 +26,18 @@ import {
   type KidGoalPayload,
   type KidSavingsResponse,
 } from '../api';
+import { LazyViewErrorBoundary } from '../AppErrorBoundary';
 import { formatDate, formatDollars, householdToday } from '../format';
 import { playSound, RANDOM_SOUND } from '../sounds';
-import { GoalSetDialog } from './GoalSetDialog';
-import { SavingsTransferModal, type SavingsTransferMode } from './SavingsTransferModal';
+import type { SavingsTransferMode } from './SavingsTransferModal';
 import type { PreviewKid } from './ViewAsKid';
+
+const GoalSetDialog = lazy(() =>
+  import('./GoalSetDialog').then((m) => ({ default: m.GoalSetDialog })),
+);
+const SavingsTransferModal = lazy(() =>
+  import('./SavingsTransferModal').then((m) => ({ default: m.SavingsTransferModal })),
+);
 
 /** The name an amount goal gets when the kid typed none (src/worker/goals.ts). */
 const DEFAULT_AMOUNT_GOAL_TITLE = 'Savings goal';
@@ -159,20 +166,31 @@ export function KidHomeGoalCard({
           </div>
         </Tile>
         {goalSet && (
-          <GoalSetDialog
-            countedCents={goalSet.countedCents}
-            preview={preview}
-            plannerInputs={goalSet.plannerInputs ?? undefined}
-            onClose={() => setGoalSet(null)}
-            onDone={() => {
-              // The next read has a goal, so this prompt turns into the weekly goal card. The
-              // old answer is dropped so the prompt does not flash while that read is on its way.
-              setGoalSet(null);
-              setNudge(null);
-              setReload((n) => n + 1);
-              onChanged();
-            }}
-          />
+          <LazyViewErrorBoundary
+            title="Could not open goal dialog."
+            offlineTitle="Setting a goal needs a connection."
+            backLabel="Close"
+            onBack={() => setGoalSet(null)}
+            overlay
+            overlayLabel="Set a savings goal"
+          >
+            <Suspense fallback={<InlineLoading description="Loading goal dialog" />}>
+              <GoalSetDialog
+                countedCents={goalSet.countedCents}
+                preview={preview}
+                plannerInputs={goalSet.plannerInputs ?? undefined}
+                onClose={() => setGoalSet(null)}
+                onDone={() => {
+                  // The next read has a goal, so this prompt turns into the weekly goal card. The
+                  // old answer is dropped so the prompt does not flash while that read is on its way.
+                  setGoalSet(null);
+                  setNudge(null);
+                  setReload((n) => n + 1);
+                  onChanged();
+                }}
+              />
+            </Suspense>
+          </LazyViewErrorBoundary>
         )}
       </>
     );
@@ -421,25 +439,38 @@ export function KidHomeGoalCard({
         </div>
       </Tile>
       {transfer && (
-        <SavingsTransferModal
-          mode={transfer.mode}
-          availableCents={transfer.savings.availableCents}
-          savingsCents={transfer.savings.savingsCents}
-          currentWeekAvgCents={transfer.savings.currentWeekAvgCents}
-          currentWeekStart={transfer.savings.currentWeekStart}
-          nextPayoutAt={transfer.savings.nextPayoutAt}
-          nowSec={transfer.savings.serverNow}
-          suggestedCents={transfer.suggestedCents}
-          preview={preview}
-          onClose={() => setTransfer(null)}
-          onDone={() => {
-            const next = transfer.thenOpenRewards;
-            setTransfer(null);
-            setReload((n) => n + 1);
-            onChanged();
-            if (next) onOpenRewards();
-          }}
-        />
+        <LazyViewErrorBoundary
+          title="Could not open transfer dialog."
+          offlineTitle="Moving money needs a connection."
+          backLabel="Close"
+          onBack={() => setTransfer(null)}
+          overlay
+          overlayLabel={
+            transfer.mode === 'deposit' ? 'Deposit to Savings' : 'Withdraw from Savings'
+          }
+        >
+          <Suspense fallback={<InlineLoading description="Loading transfer dialog" />}>
+            <SavingsTransferModal
+              mode={transfer.mode}
+              availableCents={transfer.savings.availableCents}
+              savingsCents={transfer.savings.savingsCents}
+              currentWeekAvgCents={transfer.savings.currentWeekAvgCents}
+              currentWeekStart={transfer.savings.currentWeekStart}
+              nextPayoutAt={transfer.savings.nextPayoutAt}
+              nowSec={transfer.savings.serverNow}
+              suggestedCents={transfer.suggestedCents}
+              preview={preview}
+              onClose={() => setTransfer(null)}
+              onDone={() => {
+                const next = transfer.thenOpenRewards;
+                setTransfer(null);
+                setReload((n) => n + 1);
+                onChanged();
+                if (next) onOpenRewards();
+              }}
+            />
+          </Suspense>
+        </LazyViewErrorBoundary>
       )}
     </>
   );

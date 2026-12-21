@@ -11,11 +11,10 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Button,
   ContentSwitcher,
-  DatePicker,
-  DatePickerInput,
   InlineLoading,
   InlineNotification,
   Modal,
+  preview__DatePicker as NextDatePicker,
   Switch,
   Tag,
   TextInput,
@@ -457,25 +456,31 @@ export function GoalSetDialog({
 
         {/* Target date */}
         <div className="goal-dialog-field">
-          <DatePicker
+          {/* Keyed by target so switching amount chips or rewards refreshes the suggested date. */}
+          <NextDatePicker.DatePicker
+            key={`${existingGoal?.id ?? 'new'}-${kindChoice}-${targetCents}`}
             dateFormat="m/d/Y"
             datePickerType="single"
             minDate={toPickerDate(minDate)}
             maxDate={toPickerDate(maxDate)}
-            value={toPickerDate(targetDate)}
             onChange={([d]) => {
-              if (d instanceof Date)
-                setPickedDate({ date: fromPickerDate(d), forCents: targetCents });
+              if (!(d instanceof Date)) return;
+              const next = fromPickerDate(d);
+              // NextDatePicker emits its starting value on mount; only record deliberate changes.
+              if (next !== targetDate) {
+                setPickedDate({ date: next, forCents: targetCents });
+              }
             }}
           >
-            <DatePickerInput
+            <NextDatePicker.DatePickerInput
               id="goal-target-date"
               labelText="Target date"
               placeholder="mm/dd/yyyy"
+              value={toPickerDate(targetDate)}
               invalid={dateError !== null}
               invalidText={dateError ?? ''}
             />
-          </DatePicker>
+          </NextDatePicker.DatePicker>
           {liveEstimate && liveEstimate !== targetDate && (
             <p className="chore-meta goal-date-hint">
               At your current saving pace you'd reach this by{' '}

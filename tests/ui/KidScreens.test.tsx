@@ -19,7 +19,9 @@ vi.mock('../../src/web/views/Home', () => ({
 vi.mock('../../src/web/views/MyChores', () => ({ MyChores: () => <div>chores</div> }));
 vi.mock('../../src/web/views/Shop', () => ({ Shop: () => <div>shop</div> }));
 vi.mock('../../src/web/views/Investments', () => ({
-  Investments: (p: { initialPane?: string }) => <div>{`investments ${p.initialPane}`}</div>,
+  Investments: (p: { initialPane?: string; theme?: string }) => (
+    <div>{`investments ${p.initialPane} ${p.theme}`}</div>
+  ),
 }));
 
 import { KidScreens, type KidView } from '../../src/web/views/KidScreens';
@@ -27,9 +29,9 @@ import { KidScreens, type KidView } from '../../src/web/views/KidScreens';
 const me = { id: 3, displayName: 'Maya', role: 'kid' } as unknown as Me;
 
 // App.tsx owns the open screen, so the test does too.
-function Harness() {
+function Harness({ theme }: { theme?: 'g10' | 'g100' }) {
   const [view, setView] = useState<KidView>('home');
-  return <KidScreens me={me} view={view} onView={setView} />;
+  return <KidScreens me={me} view={view} onView={setView} theme={theme} />;
 }
 
 beforeEach(() => vi.clearAllMocks());
@@ -37,15 +39,15 @@ beforeEach(() => vi.clearAllMocks());
 describe('KidScreens', () => {
   it('opens Investments on the Goal pane when the goal card asks for it', async () => {
     const user = userEvent.setup();
-    render(<Harness />);
+    render(<Harness theme="g100" />);
     await user.click(screen.getByRole('button', { name: 'see goal' }));
-    expect(await screen.findByText('investments goal')).toBeTruthy();
+    expect(await screen.findByText('investments goal g100')).toBeTruthy();
   });
 
-  it('opens Investments on Savings from the tab', async () => {
+  it('opens Investments on Savings from the tab and forwards the light theme', async () => {
     const user = userEvent.setup();
-    render(<Harness />);
+    render(<Harness theme="g10" />);
     await user.click(screen.getByRole('tab', { name: 'Investments' }));
-    expect(await screen.findByText('investments undefined')).toBeTruthy();
+    expect(await screen.findByText('investments undefined g10')).toBeTruthy();
   });
 });

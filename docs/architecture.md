@@ -105,7 +105,7 @@ Chosen so every common read is index-driven (see section 6).
 | `kid_chat_logs (created_at DESC)`, `(kid_id, created_at DESC)`, `(conversation_id, turn_index)` | Parent Chat insights rollups, log paging, and age-based pruning |
 | `investments (kid_id, status, matures_at)` | Kid active/ready Time Vaults, Investment Insights, and History & ledger |
 | `savings_ledger (kid_id, created_at, id)` | Kid Savings summary, lazy weekly interest evaluation, Insights, and Activity |
-| `savings_goals (kid_id) WHERE status = 'active'` (unique), `(kid_id, created_at DESC)` | One active goal per kid, the active-goal read, and the recent-goals list |
+| `savings_goals (kid_id) WHERE status = 'active'` (unique), `(kid_id, created_at DESC)`, `(kid_id, resolved_at DESC, id DESC) WHERE status <> 'active'` | One active goal per kid, the active-goal read, and the recent resolved goals list without a temp B-tree sort (migrations 0034, 0035) |
 
 ## 4. Authentication and authorization
 
