@@ -104,6 +104,35 @@ body {
   color: var(--cds-text-primary);
 }
 
+// Light theme (g10) card, tile, and banner definition. In Carbon g10, white surfaces
+// (--cds-layer-01, #fff) sit on a very light gray background (--cds-background, #f4f4f4) with no
+// default border on Card or Tile, so cards can fade into the page. Wrapping only the theme prefix
+// in :where() gives each selector specificity (0, 1, 0): higher than the CSS reset (`div { border: 0 }`)
+// while remaining equal to (and earlier in source order than) all colored `border-inline-start`
+// accent rules below so accent stripes always win cleanly.
+/* stylelint-disable selector-class-pattern -- Carbon's own theme/component BEM classes. */
+:where(.app-root.cds--g10) .cds--card:where(:not(.cds--card--clickable)),
+:where(.app-root.cds--g10) .cds--tile:where(:not(.cds--tile--clickable)),
+:where(.app-root.cds--g10) .preview-banner,
+:where(.app-root.cds--g10) .demo-banner {
+  border: 1px solid var(--cds-border-subtle-00);
+  box-shadow: 0 1px 3px color-mix(in srgb, var(--cds-shadow) 20%, transparent);
+}
+
+// Surfaces that already declare the fainter border-subtle-01 (#e0e0e0) in both themes get the
+// crisper border-subtle-00 (#c6c6c6) and subtle lift in light mode while keeping accent stripes.
+.app-root.cds--g10 :where(.streak-card, .badge-showcase, .countdown-challenge-tile) {
+  border-block-color: var(--cds-border-subtle-00);
+  border-inline-end-color: var(--cds-border-subtle-00);
+  box-shadow: 0 1px 3px color-mix(in srgb, var(--cds-shadow) 20%, transparent);
+}
+
+.app-root.cds--g10
+  :where(.streak-card:not(.streak-card-hit, .streak-card-stage-3), .badge-showcase) {
+  border-inline-start-color: var(--cds-border-subtle-00);
+}
+/* stylelint-enable selector-class-pattern */
+
 // The page content next to the side navigation. Carbon's own margin is wrong for this app: it
 // reserves 48px (the rail) when the nav is a fixed 256px column on a wide screen, so the content
 // slid under the nav. On a wide screen (lg and up) the nav is always open, so the content starts

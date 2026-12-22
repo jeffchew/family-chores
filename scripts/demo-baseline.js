@@ -887,7 +887,7 @@ export function buildDemoBaselineSql(opts = {}) {
     `INSERT INTO chore_badge_claims (id, kid_id, badge_id, bonus_cents, actor_id, claimed_at) VALUES (1, ${MAYA}, 1, 50, ${MAYA}, ${dayEpochSec(addDays(w3Mon, 1), 1)});`,
     `INSERT INTO point_ledger (kid_id, delta_cents, type, ref_type, ref_id, reason, note, actor_id, created_at) VALUES (${MAYA}, 50, 'adjustment', 'chore_badge', 1, 'Achievement badge: Bookworm I', 'Reading', ${MAYA}, ${dayEpochSec(addDays(w3Mon, 1), 1)});`,
     // Active 14-day Countdown Challenge spanning [anchorMonday - 3, anchorMonday + 10].
-    `INSERT INTO countdown_challenges (id, title, description, starts_on, ends_on, target_count, bonus_cents, icon, archived, created_at) VALUES (1, '14-Day Family Chore Sprint', 'Complete 10 daily chores during the two-week sprint', ${sqlStr(addDays(anchorMonday, -3))}, ${sqlStr(addDays(anchorMonday, 10))}, 10, 300, 'badge-2026-christmas-challenge', 0, ${dayEpochSec(addDays(anchorMonday, -4), 0)});`,
+    `INSERT INTO countdown_challenges (id, title, description, starts_on, ends_on, target_count, bonus_cents, icon, archived, created_at) VALUES (1, '14-Day Family Chore Sprint', 'Complete 10 daily chores during the two-week sprint', ${sqlStr(addDays(anchorMonday, -3))}, ${sqlStr(addDays(anchorMonday, 10))}, 10, 300, 'badge-2026-christmas-practice', 0, ${dayEpochSec(addDays(anchorMonday, -4), 0)});`,
     `INSERT INTO countdown_challenge_chores (challenge_id, template_id) VALUES (1, ${T_READING});`,
     `INSERT INTO countdown_challenge_chores (challenge_id, template_id) VALUES (1, ${T_PIANO});`,
     `INSERT INTO countdown_challenge_chores (challenge_id, template_id) VALUES (1, ${T_DISHWASHER});`,
