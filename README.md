@@ -4,6 +4,8 @@ A self-hosted, privacy-first progressive web app for household chores, allowance
 
 Parents define recurring or one-off chores and rewards. Kids check off chores, save toward goals, and request rewards. Parents approve everything from one screen. Points map 1:1 to US cents (100 points = $1.00).
 
+> **Try the live demo:** [family-chores-demo.fc-test-xyz.workers.dev](https://family-chores-demo.fc-test-xyz.workers.dev) — one-click sign-in as a parent (**Alex**) or kid (**Maya** / **Leo**), preloaded with sample chores, approvals, Savings, Time Vaults, Goals, streaks, and badges. Switch personas anytime from the top banner; data resets daily.
+
 ![Parent Home showing pending chore and reward approvals in light mode](docs/screenshots/hero.png)
 
 ## Why self-host this?
@@ -115,6 +117,8 @@ npm run dev
 ```
 
 Open the local URL Vite prints, sign in with one of those emails, and grab the 6-digit code printed in your terminal.
+
+Want a pre-populated sample household instead? Run `npm run seed:demo:local` (no `seed.local.json` needed) and add `DEMO_MODE=true` to `.dev.vars` for one-click persona sign-in.
 
 ## Documentation
 
