@@ -64,6 +64,7 @@ import { Card } from '../Card';
 import { adjustmentCategoryMeta, bonusCategoryMeta, type CategoryMeta } from '../categories';
 import { IconBadge } from '../IconBadge';
 import { iconChoice } from '../icons';
+import { hasRewardMedia, RewardMedia } from '../RewardMedia';
 import { buildDuplicateFlags, type DuplicateFlag } from '../duplicateChores';
 import {
   formatChorePeriod,
@@ -89,6 +90,9 @@ interface HomeCardData {
   // signed change.
   amountCents: number;
   icon: string | null;
+  // Set on reward cards so RewardMedia can show an attached photo when present (ADR 0044).
+  rewardId?: number;
+  imageVersion?: number | null;
   // The line under the title: the day or period of a chore, or when a request was made.
   description: string;
   // A reward purchase carries a "Reward" tag so it reads differently from a chore.
@@ -162,7 +166,17 @@ function HomeCard({
         <div className="home-card-header-row">
           {selectControl && <div className="home-card-select">{selectControl}</div>}
           <Card.Title
-            titleMedia={iconChoice(item.icon) ? <IconBadge iconKey={item.icon} /> : undefined}
+            titleMedia={
+              item.rewardId !== undefined && hasRewardMedia(item.icon, item.imageVersion) ? (
+                <RewardMedia
+                  rewardId={item.rewardId}
+                  icon={item.icon}
+                  imageVersion={item.imageVersion}
+                />
+              ) : iconChoice(item.icon) ? (
+                <IconBadge iconKey={item.icon} />
+              ) : undefined
+            }
             description={item.description}
           >
             {item.title}
@@ -279,6 +293,8 @@ function purchaseCard(item: HomePurchase, kidName: string): HomeCardData {
     title: item.rewardTitle,
     amountCents: item.costCents,
     icon: item.icon,
+    rewardId: item.rewardId,
+    imageVersion: item.imageVersion,
     description: formatDateTime(item.at),
     isReward: true,
     status: item.status,
@@ -711,6 +727,8 @@ function waitingReward(r: PendingRedemption, showKidBadge = false): Waiting {
       title: r.rewardTitle,
       amountCents: r.costCents,
       icon: r.icon,
+      rewardId: r.rewardId,
+      imageVersion: r.imageVersion,
       description: formatDateTime(r.requestedAt),
       isReward: true,
       status: 'pending',

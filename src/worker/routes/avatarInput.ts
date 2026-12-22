@@ -5,12 +5,18 @@
 import type { Context } from 'hono';
 import type { AppContext } from '../bindings';
 import { getAvatar, MAX_AVATAR_BYTES, setAvatar, sniffAvatarType } from '../repositories/avatars';
+import {
+  getRewardImage,
+  MAX_REWARD_IMAGE_BYTES,
+  setRewardImage,
+  sniffRewardImageType,
+} from '../repositories/rewardImages';
 
 /**
  * Reads a request body while enforcing `maxBytes` incrementally on the stream, so a missing,
  * malformed, or understated Content-Length header can never buffer an oversized upload in memory.
  */
-async function readBoundedBody(
+export async function readBoundedBody(
   req: Request,
   maxBytes: number,
 ): Promise<
@@ -82,6 +88,27 @@ export async function saveUploadedAvatar(
 }
 
 /**
+ * Sends a binary image response with strict cache/security headers. Versioned `?v=<version>` URLs
+ * may be cached privately for a year; unversioned or stale requests are `no-store`.
+ */
+function sendBinaryImage(
+  c: Context<AppContext>,
+  image: { type: string; bytes: Uint8Array; version: number },
+): Response {
+  const versionMatches = c.req.query('v') === String(image.version);
+  return new Response(image.bytes, {
+    headers: {
+      'Content-Type': image.type,
+      'Cache-Control': versionMatches
+        ? 'private, max-age=31536000, immutable'
+        : 'private, no-store',
+      Vary: 'Cookie',
+      'X-Content-Type-Options': 'nosniff',
+    },
+  });
+}
+
+/**
  * Sends a person's picture. When the request carries the current `?v=<avatarVersion>`, the URL
  * uniquely identifies this image version and may be kept in a private cache for a year; unversioned
  * or stale-version requests are marked `no-store` so shared family browsers never show an old
@@ -90,15 +117,39 @@ export async function saveUploadedAvatar(
 export async function sendAvatar(c: Context<AppContext>, userId: number): Promise<Response> {
   const avatar = await getAvatar(c.env.DB, userId);
   if (!avatar) return c.json({ error: 'not_found' }, 404);
-  const versionMatches = c.req.query('v') === String(avatar.version);
-  return new Response(avatar.bytes, {
-    headers: {
-      'Content-Type': avatar.type,
-      'Cache-Control': versionMatches
-        ? 'private, max-age=31536000, immutable'
-        : 'private, no-store',
-      Vary: 'Cookie',
-      'X-Content-Type-Options': 'nosniff',
-    },
-  });
+  return sendBinaryImage(c, avatar);
+}
+
+/**
+ * Reads the request body as a reward photo and saves it for `rewardId` (ADR 0044). Uses the same
+ * bounded stream read, 100 KB cap, and magic-byte sniffing as profile avatars (ADR 0026).
+ */
+export async function saveUploadedRewardImage(
+  c: Context<AppContext>,
+  rewardId: number,
+): Promise<Response> {
+  const body = await readBoundedBody(c.req.raw, MAX_REWARD_IMAGE_BYTES);
+  if (!body.ok) {
+    return body.reason === 'too_large'
+      ? c.json({ error: 'too_large' }, 413)
+      : c.json({ error: 'invalid_input' }, 400);
+  }
+
+  const type = sniffRewardImageType(body.bytes);
+  if (!type) return c.json({ error: 'unsupported_type' }, 415);
+
+  const imageVersion = await setRewardImage(
+    c.env.DB,
+    rewardId,
+    { type, bytes: body.buffer },
+    Date.now(),
+  );
+  return c.json({ imageVersion });
+}
+
+/** Sends a reward's stored photo with versioned private caching and nosniff headers. */
+export async function sendRewardImage(c: Context<AppContext>, rewardId: number): Promise<Response> {
+  const image = await getRewardImage(c.env.DB, rewardId);
+  if (!image) return c.json({ error: 'not_found' }, 404);
+  return sendBinaryImage(c, image);
 }

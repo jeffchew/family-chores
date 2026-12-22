@@ -404,4 +404,28 @@ describe('GoalSetDialog: editing', () => {
     expect(await screen.findByText('Could not save your goal. Try again.')).toBeTruthy();
     expect(onDone).not.toHaveBeenCalled();
   });
+
+  it('shows One-time tag and photo for available one-time rewards and excludes already-claimed ones', async () => {
+    const user = userEvent.setup();
+    const availableOneTime: KidReward = {
+      ...reward(10, 'Nintendo Switch', 30_000),
+      oneTime: true,
+      imageVersion: 555,
+    };
+    const boughtOneTime: KidReward = {
+      ...reward(11, 'Already Bought Bike', 15_000),
+      oneTime: true,
+    };
+    mocks.getKidRewards.mockResolvedValue({
+      ...shopAnswer([availableOneTime, boughtOneTime]),
+      bought: [{ rewardId: 11, count: 1, notes: [] }],
+    });
+    show();
+    await user.click(within(dialog()).getByRole('tab', { name: 'A reward from the shop' }));
+    expect(await within(dialog()).findByText('Nintendo Switch')).toBeTruthy();
+    expect(within(dialog()).getByText('One-time')).toBeTruthy();
+    expect(within(dialog()).queryByText('Already Bought Bike')).toBeNull();
+    const img = dialog().querySelector('img.reward-media-img') as HTMLImageElement | null;
+    expect(img?.getAttribute('src')).toBe('/api/me/rewards/10/image?v=555');
+  });
 });

@@ -559,4 +559,26 @@ describe('query plans on the big tables', () => {
     expect(recentGoals.join('\n')).toContain('savings_goals_kid_resolved');
     expect(recentGoals.join('\n')).not.toContain('TEMP B-TREE');
   });
+
+  it('checks one-time reward redemptions through dedicated composite indexes (ADR 0044)', async () => {
+    const kidOneTime = await plan(
+      `SELECT 1 FROM reward_redemptions
+       WHERE kid_id = ? AND reward_id = ? AND status IN ('pending', 'approved')`,
+      kid.id,
+      1,
+    );
+    expect(scansTable(kidOneTime, 'reward_redemptions')).toBe(false);
+    expect(kidOneTime.join('\n')).toMatch(
+      /USING COVERING INDEX reward_redemptions_(kid_reward_status|reward_status)/,
+    );
+
+    const parentOneTime = await plan(
+      `SELECT rr.reward_id, rr.kid_id, rr.status
+       FROM reward_redemptions rr
+       WHERE rr.reward_id = ? AND rr.status IN ('pending', 'approved')`,
+      1,
+    );
+    expect(scansTable(parentOneTime, 'reward_redemptions')).toBe(false);
+    expect(parentOneTime.join('\n')).toContain('reward_redemptions_reward_status');
+  });
 });

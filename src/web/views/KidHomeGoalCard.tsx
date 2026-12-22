@@ -28,6 +28,7 @@ import {
 } from '../api';
 import { LazyViewErrorBoundary } from '../AppErrorBoundary';
 import { formatDate, formatDollars, householdToday } from '../format';
+import { hasRewardMedia, RewardMedia } from '../RewardMedia';
 import { playSound, RANDOM_SOUND } from '../sounds';
 import type { SavingsTransferMode } from './SavingsTransferModal';
 import type { PreviewKid } from './ViewAsKid';
@@ -415,6 +416,12 @@ export function KidHomeGoalCard({
       break;
   }
 
+  const showRewardMedia =
+    nudge.goalKind === 'reward' &&
+    nudge.rewardId !== null &&
+    nudge.rewardId !== undefined &&
+    hasRewardMedia(nudge.rewardIcon, nudge.rewardImageVersion);
+
   return (
     <>
       <Tile className="goal-nudge-tile">
@@ -423,14 +430,33 @@ export function KidHomeGoalCard({
             <Flag size={20} aria-hidden="true" />
             <span>This week&rsquo;s goal</span>
           </h2>
-          {showsNumbers && nudge.earlyEstimate && (
-            <Tag type="gray" size="sm">
-              Early estimate
-            </Tag>
-          )}
+          <div className="goal-nudge-tags">
+            {nudge.rewardOneTime && (
+              <Tag type="purple" size="sm">
+                One-time
+              </Tag>
+            )}
+            {showsNumbers && nudge.earlyEstimate && (
+              <Tag type="gray" size="sm">
+                Early estimate
+              </Tag>
+            )}
+          </div>
         </div>
         {error && <InlineNotification kind="error" lowContrast hideCloseButton title={error} />}
-        {body}
+        {showRewardMedia ? (
+          <div className="goal-nudge-body-row">
+            <RewardMedia
+              rewardId={nudge.rewardId!}
+              icon={nudge.rewardIcon ?? null}
+              imageVersion={nudge.rewardImageVersion}
+              size="lg"
+            />
+            <div className="goal-nudge-body-copy">{body}</div>
+          </div>
+        ) : (
+          body
+        )}
         <div className="goal-nudge-actions">
           {action}
           <Button kind="ghost" size="md" onClick={notNow}>

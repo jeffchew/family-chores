@@ -738,4 +738,27 @@ describe('buildChartOption', () => {
     const darkWhatIf = darkSeries.find((s) => s.name === 'New plan');
     expect(lightWhatIf?.lineStyle?.color).not.toBe(darkWhatIf?.lineStyle?.color);
   });
+
+  it('shows the reward photo and One-time tag for a one-time reward goal', () => {
+    renderPane(
+      makePayload({
+        goal: makeGoal({
+          kind: 'reward',
+          title: 'Nintendo Switch',
+          reward: {
+            id: 22,
+            title: 'Nintendo Switch',
+            priceCents: 30_000,
+            icon: 'game-console',
+            imageVersion: 999,
+            oneTime: true,
+            offered: true,
+          },
+        }),
+      }),
+    );
+    expect(screen.getByText('One-time')).toBeTruthy();
+    const img = document.querySelector('img.reward-media-img') as HTMLImageElement | null;
+    expect(img?.getAttribute('src')).toBe('/api/me/rewards/22/image?v=999');
+  });
 });

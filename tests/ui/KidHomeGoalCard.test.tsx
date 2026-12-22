@@ -507,4 +507,18 @@ describe('KidHomeGoalCard parent preview', () => {
     );
     expect(await screen.findByText('You reached New bike!')).toBeTruthy();
   });
+
+  it('shows the reward photo and One-time tag on Home for a one-time reward goal', async () => {
+    await showState('save_more', {
+      goalKind: 'reward',
+      goalTitle: 'Nintendo Switch',
+      rewardId: 18,
+      rewardIcon: 'game-console',
+      rewardImageVersion: 777,
+      rewardOneTime: true,
+    });
+    expect(screen.getByText('One-time')).toBeTruthy();
+    const img = document.querySelector('img.reward-media-img') as HTMLImageElement | null;
+    expect(img?.getAttribute('src')).toBe('/api/me/rewards/18/image?v=777');
+  });
 });

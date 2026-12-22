@@ -885,6 +885,7 @@ export async function listChoresAndRewardsForChat(
     description: string;
     price_cents: number;
     daily_limit: number | null;
+    one_time: number;
     archived: number;
   }
 
@@ -906,6 +907,7 @@ export async function listChoresAndRewardsForChat(
     description: string;
     priceCents: number;
     dailyLimit: number | null;
+    oneTime: boolean;
     archived: boolean;
   }[] = [];
 
@@ -927,7 +929,7 @@ export async function listChoresAndRewardsForChat(
           .bind(kid.id),
         db
           .prepare(
-            `SELECT rk.kid_id, r.title, r.description, r.price_cents, r.daily_limit, r.archived
+            `SELECT rk.kid_id, r.title, r.description, r.price_cents, r.daily_limit, r.one_time, r.archived
              FROM reward_kids rk
              JOIN rewards r ON r.id = rk.reward_id
              WHERE rk.kid_id = ? ${includeArchived ? '' : 'AND r.archived = 0'}
@@ -961,6 +963,7 @@ export async function listChoresAndRewardsForChat(
           description: r.description,
           priceCents: r.price_cents,
           dailyLimit: r.daily_limit,
+          oneTime: r.one_time === 1,
           archived: r.archived === 1,
         });
       }

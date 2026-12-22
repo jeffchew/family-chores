@@ -149,6 +149,16 @@ export default defineConfig({
             },
           },
           {
+            urlPattern: ({ url }) =>
+              /^\/api\/me\/rewards\/\d+\/image$/.test(url.pathname) && url.searchParams.has('v'),
+            handler: 'CacheFirst',
+            options: {
+              cacheName: 'reward-images',
+              cacheableResponse: { statuses: [200] },
+              expiration: { maxEntries: 100 },
+            },
+          },
+          {
             urlPattern: ({ url }) => /^\/badges\/[^/]+\.(png|svg|webp)$/.test(url.pathname),
             handler: 'StaleWhileRevalidate',
             options: {

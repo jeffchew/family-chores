@@ -59,6 +59,9 @@ export interface ParentActivityItem {
   /** Signed cents (+ earned / received, - spent / deducted / sent). */
   amountCents: number;
   icon: string | null;
+  /** Set on reward rows so the UI can render the reward photo when attached (ADR 0044). */
+  rewardId?: number | null;
+  imageVersion?: number | null;
   status: Exclude<ActivityStatus, 'all'>;
   at: number;
   periodKey: string | null;
@@ -97,6 +100,9 @@ export interface ParentLedgerEntry {
   balanceAfterCents: number | null;
   title: string;
   icon: string | null;
+  /** Set on reward rows so the UI can render the reward photo when attached (ADR 0044). */
+  rewardId?: number | null;
+  imageVersion?: number | null;
   periodKey: string | null;
   dueOn: string | null;
   choreCategory: ChoreCategory | null;
@@ -419,13 +425,14 @@ export async function getParentActivity(
 
       const { results } = await db
         .prepare(
-          `SELECT r.id, r.status, r.cost_cents_snapshot, r.kid_comment, r.review_comment,
+          `SELECT r.id, r.reward_id, r.status, r.cost_cents_snapshot, r.kid_comment, r.review_comment,
                   r.requested_at, r.reviewed_at,
-                  rw.title AS reward_title, rw.icon,
+                  rw.title AS reward_title, rw.icon, ri.updated_at AS image_version,
                   rev.display_name AS reviewer_name,
                   req.display_name AS requested_by_name
            FROM reward_redemptions r
            JOIN rewards rw ON rw.id = r.reward_id
+           LEFT JOIN reward_images ri ON ri.reward_id = rw.id
            LEFT JOIN users rev ON rev.id = r.reviewed_by
            LEFT JOIN users req ON req.id = r.requested_by
            WHERE ${clauses.join(' AND ')}
@@ -435,6 +442,7 @@ export async function getParentActivity(
         .bind(...params)
         .all<{
           id: number;
+          reward_id: number;
           status: 'pending' | 'approved' | 'rejected';
           cost_cents_snapshot: number;
           kid_comment: string | null;
@@ -443,6 +451,7 @@ export async function getParentActivity(
           reviewed_at: number | null;
           reward_title: string;
           icon: string | null;
+          image_version: number | null;
           reviewer_name: string | null;
           requested_by_name: string | null;
         }>();
@@ -460,6 +469,8 @@ export async function getParentActivity(
           title: r.reward_title,
           amountCents: -r.cost_cents_snapshot,
           icon: r.icon,
+          rewardId: r.reward_id,
+          imageVersion: r.image_version,
           status: r.status,
           at,
           periodKey: null,
@@ -1012,8 +1023,10 @@ interface EnrichedLedgerRow {
   chore_due_on: string | null;
   chore_kid_comment: string | null;
   chore_review_comment: string | null;
+  reward_id: number | null;
   reward_title: string | null;
   reward_icon: string | null;
+  reward_image_version: number | null;
   reward_kid_comment: string | null;
   reward_review_comment: string | null;
   adjustment_category: string | null;
@@ -1088,6 +1101,7 @@ function toLedgerEntry(
     balanceAfterCents,
     title,
     icon,
+    ...(kind === 'reward' ? { rewardId: r.reward_id, imageVersion: r.reward_image_version } : {}),
     periodKey: kind === 'chore' ? r.chore_period_key : null,
     dueOn: kind === 'chore' ? r.chore_due_on : null,
     choreCategory: kind === 'chore' ? toChoreCategory(r.chore_category) : null,
@@ -1173,7 +1187,8 @@ export async function getParentLedger(
                   ct.icon AS chore_icon, ct.category AS chore_category,
                   co.period_key AS chore_period_key, co.due_on AS chore_due_on,
                   cs.kid_comment AS chore_kid_comment, cs.review_comment AS chore_review_comment,
-                  rw.title AS reward_title, rw.icon AS reward_icon,
+                  rr.reward_id AS reward_id, rw.title AS reward_title, rw.icon AS reward_icon,
+                  ri.updated_at AS reward_image_version,
                   rr.kid_comment AS reward_kid_comment, rr.review_comment AS reward_review_comment,
                   adj.category AS adjustment_category,
                   br.comment AS bonus_comment, br.category AS bonus_category,
@@ -1190,6 +1205,7 @@ export async function getParentLedger(
            LEFT JOIN reward_redemptions rr
              ON l.ref_type = 'reward_redemption' AND rr.id = l.ref_id
            LEFT JOIN rewards rw ON rw.id = rr.reward_id
+           LEFT JOIN reward_images ri ON ri.reward_id = rw.id
            LEFT JOIN adjustments adj
              ON l.ref_type = 'adjustment' AND adj.id = l.ref_id
            LEFT JOIN bonus_requests br

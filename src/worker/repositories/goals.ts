@@ -34,6 +34,8 @@ export interface GoalReward {
   title: string;
   priceCents: number;
   icon: string | null;
+  imageVersion: number | null;
+  oneTime: boolean;
   offered: boolean;
 }
 
@@ -160,6 +162,8 @@ interface GoalRow {
   reward_title: string | null;
   reward_price: number | null;
   reward_icon: string | null;
+  reward_image_version: number | null;
+  reward_one_time: number | null;
   offered: number;
 }
 
@@ -213,12 +217,14 @@ function prepareActiveGoalStatement(db: D1Database, kidId: number): D1PreparedSt
       `SELECT g.id, g.kind, g.reward_id, g.title, g.target_cents, g.target_date,
               g.created_at, g.created_by,
               r.title AS reward_title, r.price_cents AS reward_price, r.icon AS reward_icon,
+              ri.updated_at AS reward_image_version, r.one_time AS reward_one_time,
               CASE WHEN r.id IS NOT NULL AND r.archived = 0
                         AND EXISTS (SELECT 1 FROM reward_kids rk
                                     WHERE rk.reward_id = r.id AND rk.kid_id = g.kid_id)
                    THEN 1 ELSE 0 END AS offered
        FROM savings_goals g
        LEFT JOIN rewards r ON r.id = g.reward_id
+       LEFT JOIN reward_images ri ON ri.reward_id = r.id
        WHERE g.kid_id = ? AND g.status = 'active'`,
     )
     .bind(kidId);
@@ -275,6 +281,8 @@ function hydrateGoal(
             title: goalRow.reward_title ?? goalRow.title,
             priceCents: goalRow.reward_price ?? goalRow.target_cents,
             icon: goalRow.reward_icon,
+            imageVersion: goalRow.reward_image_version,
+            oneTime: goalRow.reward_one_time === 1,
             offered,
           }
         : null,
@@ -961,6 +969,11 @@ export async function createGoal(
              JOIN rewards r ON r.id = ? AND r.archived = 0 AND r.price_cents <= ?
              JOIN reward_kids rk ON rk.reward_id = r.id AND rk.kid_id = u.id
              WHERE u.id = ? AND u.role = 'kid' AND u.active = 1
+               AND (r.one_time = 0 OR NOT EXISTS (
+                 SELECT 1 FROM reward_redemptions rr
+                 WHERE rr.kid_id = u.id AND rr.reward_id = r.id
+                   AND rr.status IN ('pending', 'approved')
+               ))
              ON CONFLICT DO NOTHING`,
           )
           .bind(
@@ -1020,7 +1033,12 @@ export async function createGoal(
       .prepare(
         `SELECT r.id FROM rewards r
          JOIN reward_kids rk ON rk.reward_id = r.id AND rk.kid_id = ?
-         WHERE r.id = ? AND r.archived = 0 AND r.price_cents <= ?`,
+         WHERE r.id = ? AND r.archived = 0 AND r.price_cents <= ?
+           AND (r.one_time = 0 OR NOT EXISTS (
+             SELECT 1 FROM reward_redemptions rr
+             WHERE rr.kid_id = rk.kid_id AND rr.reward_id = r.id
+               AND rr.status IN ('pending', 'approved')
+           ))`,
       )
       .bind(input.kidId, input.rewardId, MAX_GOAL_CENTS)
       .first<{ id: number }>();

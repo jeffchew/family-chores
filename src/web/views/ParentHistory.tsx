@@ -54,6 +54,7 @@ import {
 } from '../format';
 import { IconBadge } from '../IconBadge';
 import { iconChoice } from '../icons';
+import { hasRewardMedia, RewardMedia } from '../RewardMedia';
 
 const RANGE_OPTIONS: { value: HistoryRange; label: string }[] = [
   { value: '1', label: 'Today' },
@@ -167,7 +168,17 @@ function ActivityCard({ item }: { item: ParentActivityItem }) {
     <Card>
       <Card.Header>
         <Card.Title
-          titleMedia={iconChoice(item.icon) ? <IconBadge iconKey={item.icon} /> : undefined}
+          titleMedia={
+            item.rewardId != null && hasRewardMedia(item.icon, item.imageVersion) ? (
+              <RewardMedia
+                rewardId={item.rewardId}
+                icon={item.icon}
+                imageVersion={item.imageVersion}
+              />
+            ) : iconChoice(item.icon) ? (
+              <IconBadge iconKey={item.icon} />
+            ) : undefined
+          }
           description={description}
         >
           {item.title}
@@ -264,7 +275,17 @@ function LedgerCard({ entry }: { entry: ParentLedgerEntry }) {
     <Card>
       <Card.Header>
         <Card.Title
-          titleMedia={iconChoice(entry.icon) ? <IconBadge iconKey={entry.icon} /> : undefined}
+          titleMedia={
+            entry.rewardId != null && hasRewardMedia(entry.icon, entry.imageVersion) ? (
+              <RewardMedia
+                rewardId={entry.rewardId}
+                icon={entry.icon}
+                imageVersion={entry.imageVersion}
+              />
+            ) : iconChoice(entry.icon) ? (
+              <IconBadge iconKey={entry.icon} />
+            ) : undefined
+          }
           description={description}
         >
           {entry.title}

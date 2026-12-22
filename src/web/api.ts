@@ -190,9 +190,11 @@ export interface HomeItem {
 // parent, or approved or refused in the last 30 days. A request the kid cancelled is not listed.
 export interface HomePurchase {
   id: number;
+  rewardId?: number;
   status: 'pending' | 'approved' | 'rejected';
   rewardTitle: string;
   icon: string | null;
+  imageVersion?: number | null;
   costCents: number;
   reviewComment: string | null;
   // What the kid wrote when asking, or null.
@@ -222,10 +224,12 @@ export interface HomeAdjustment {
 // what approving takes, frozen at request time.
 export interface PendingRedemption {
   id: number;
+  rewardId?: number;
   kidId: number;
   kidName: string;
   rewardTitle: string;
   icon: string | null;
+  imageVersion?: number | null;
   costCents: number;
   kidComment: string | null;
   requestedAt: number;
@@ -316,19 +320,26 @@ export interface HomeKid {
   pendingBonusRequests?: PendingBonusRequest[];
 }
 
-// A reward as the parent's screen sees it, from GET /api/admin/rewards (ADR 0010). Money is whole
-// cents. `dailyLimit` is how many times one kid may buy it per day (enforced in Phase 5).
+// A reward as the parent's screen sees it, from GET /api/admin/rewards (ADR 0010, ADR 0044).
+// Money is whole cents. `dailyLimit` is how many times one kid may buy it per day (enforced in
+// Phase 5), or 1 when `oneTime` is true.
 export interface Reward {
   id: number;
   title: string;
   description: string;
   priceCents: number;
   dailyLimit: number;
+  // True when each assigned kid may buy this reward at most once across all time (ADR 0044).
+  oneTime?: boolean;
   // Key of a Carbon icon (see icons.ts), or null for none.
   icon: string | null;
+  // Version timestamp of the attached reward photo, or null when using an icon (ADR 0044).
+  imageVersion?: number | null;
   // Key of the sound played when a kid buys it (see sounds.ts), or null for none. Parent-set.
   sound: string | null;
   kids: { id: number; name: string }[];
+  // For one-time rewards: active kids who have requested or purchased it.
+  purchasedBy?: { kidId: number; name: string; status: 'pending' | 'approved' }[];
 }
 
 // One kid's shop switch, from GET /api/admin/rewards (ADR 0011). A closed shop stays visible to
@@ -339,9 +350,9 @@ export interface KidShop {
   enabled: boolean;
 }
 
-// One reward on a kid's shop screen, from GET /api/me/rewards. It has no kid list, so a kid never
-// learns what a sibling may buy.
-export type KidReward = Omit<Reward, 'kids'>;
+// One reward on a kid's shop screen, from GET /api/me/rewards. It has no kid list or sibling
+// purchase status, so a kid never learns what a sibling may buy or has bought.
+export type KidReward = Omit<Reward, 'kids' | 'purchasedBy'>;
 
 // The whole answer of GET /api/me/rewards (and the parent preview of it). Besides the rewards it
 // says whether the shop is open, how much the kid can spend right now (balance minus money held by
@@ -533,6 +544,42 @@ export async function uploadAvatar(path: string, image: Blob): Promise<number> {
     throw new ApiError(res.status, code);
   }
   return (data as { avatarVersion: number }).avatarVersion;
+}
+
+/**
+ * Where a reward's photo is fetched from, or null when it has none (ADR 0044). The URL carries
+ * `?v=<imageVersion>` so replacements bust private and service-worker caches immediately.
+ */
+export function rewardImageUrl(
+  rewardId: number,
+  imageVersion: number | null | undefined,
+): string | null {
+  if (imageVersion === null || imageVersion === undefined) return null;
+  return `/api/me/rewards/${rewardId}/image?v=${imageVersion}`;
+}
+
+/**
+ * Uploads a compressed reward photo as raw binary bytes (PUT /api/admin/rewards/:id/image).
+ * Resolves with the new imageVersion.
+ */
+export async function uploadRewardImage(rewardId: number, image: Blob): Promise<number> {
+  const res = await fetch(`/api/admin/rewards/${rewardId}/image`, {
+    method: 'PUT',
+    headers: { 'Content-Type': image.type },
+    body: image,
+  });
+  const data: unknown = await res.json().catch(() => null);
+  if (!res.ok) {
+    const code =
+      typeof data === 'object' && data !== null && 'error' in data ? String(data.error) : 'unknown';
+    throw new ApiError(res.status, code);
+  }
+  return (data as { imageVersion: number }).imageVersion;
+}
+
+/** Removes a reward's photo so it reverts to its Carbon icon. */
+export async function deleteRewardImage(rewardId: number): Promise<void> {
+  await api('DELETE', `/api/admin/rewards/${rewardId}/image`);
 }
 
 // One turn of conversation sent to POST /api/me/chat (read-only Gemini assistant).
@@ -1220,6 +1267,8 @@ export interface ParentActivityItem {
   title: string;
   amountCents: number;
   icon: string | null;
+  rewardId?: number | null;
+  imageVersion?: number | null;
   status: Exclude<ActivityStatus, 'all'>;
   at: number;
   periodKey: string | null;
@@ -1256,6 +1305,8 @@ export interface ParentLedgerEntry {
   balanceAfterCents: number | null;
   title: string;
   icon: string | null;
+  rewardId?: number | null;
+  imageVersion?: number | null;
   periodKey: string | null;
   dueOn: string | null;
   choreCategory: ChoreCategory | null;
@@ -1593,6 +1644,8 @@ export interface GoalReward {
   title: string;
   priceCents: number;
   icon: string | null;
+  imageVersion?: number | null;
+  oneTime?: boolean;
   offered: boolean;
 }
 
@@ -1785,6 +1838,10 @@ export interface GoalNudge {
   goalId: number;
   goalKind: GoalKind;
   goalTitle: string;
+  rewardId?: number | null;
+  rewardIcon?: string | null;
+  rewardImageVersion?: number | null;
+  rewardOneTime?: boolean;
   targetCents: number;
   targetDate: string;
   weeklyNeededCents: number | null;

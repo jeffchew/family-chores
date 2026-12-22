@@ -111,6 +111,7 @@ export function resetHousehold(names: HouseholdNames = DEFAULT_HOUSEHOLD_NAMES):
         'chore_assignments',
         'chore_templates',
         'reward_kids',
+        'reward_images',
         'rewards',
         'push_tokens',
         'sessions',

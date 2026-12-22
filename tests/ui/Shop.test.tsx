@@ -829,3 +829,65 @@ describe('Shop "Save for this" (ADR 0041)', () => {
     expect(await screen.findByText('reward 1 counted 400 kid 7')).toBeTruthy();
   });
 });
+
+describe('Shop one-time rewards and photos (ADR 0044)', () => {
+  it('displays one-time status, renders attached photo, and moves to Received as Purchased once approved', async () => {
+    const u = user();
+    const oneTimeReward = reward({
+      id: 42,
+      title: 'Nintendo Switch',
+      priceCents: 30_000,
+      oneTime: true,
+      icon: 'game-console',
+      imageVersion: 1700000123,
+    });
+    const server = serve(
+      shop({
+        rewards: [oneTimeReward],
+        availableCents: 35_000,
+      }),
+    );
+    const { unmount } = render(<Shop />);
+
+    expect(await screen.findByText('Nintendo Switch')).toBeTruthy();
+    expect(screen.getByText('One-time purchase')).toBeTruthy();
+    expect(screen.getByText('One-time')).toBeTruthy();
+    const img = document.querySelector('img.reward-media-img') as HTMLImageElement | null;
+    expect(img?.getAttribute('src')).toBe('/api/me/rewards/42/image?v=1700000123');
+
+    // Once approved, it leaves Available and appears on Received with a "Purchased" tag.
+    unmount();
+    server.set(
+      shop({
+        rewards: [oneTimeReward],
+        availableCents: 5000,
+        bought: [
+          { rewardId: 42, count: 1, notes: [{ kidComment: null, reviewComment: 'Enjoy!' }] },
+        ],
+      }),
+    );
+    render(<Shop />);
+    expect(await screen.findByText('Nothing left to buy for this day.')).toBeTruthy();
+    await u.click(screen.getByRole('tab', { name: 'Received' }));
+    expect(await screen.findByText('Nintendo Switch')).toBeTruthy();
+    expect(screen.getByText('Purchased')).toBeTruthy();
+  });
+
+  it('explains a 409 already_purchased refusal clearly', async () => {
+    const u = user();
+    serveFailingWrites(
+      shop({
+        rewards: [reward({ id: 42, title: 'Nintendo Switch', priceCents: 500, oneTime: true })],
+        availableCents: 1000,
+      }),
+      () => new ApiError(409, 'already_purchased'),
+    );
+    render(<Shop />);
+    await screen.findByText('Nintendo Switch');
+    await u.click(pageButton('Buy'));
+    await u.click(within(openDialog()!).getByRole('button', { name: 'Send request' }));
+    expect(
+      await screen.findByText('You already requested or bought this one-time reward.'),
+    ).toBeTruthy();
+  });
+});

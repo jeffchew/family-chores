@@ -37,6 +37,7 @@ import {
 } from '../format';
 import { projectPlan } from '../goalPlanner';
 import type { PlannerInput, PlannerPlan } from '../goalPlanner';
+import { hasRewardMedia, RewardMedia } from '../RewardMedia';
 import type { PreviewKid } from './ViewAsKid';
 
 // Quick-pick chips for the amount field.
@@ -174,13 +175,23 @@ export function GoalSetDialog({
   const clientIdRef = useRef(newClientId());
 
   // The kid's shop, loaded once. `null` while loading. A failed read shows an empty shop.
+  // One-time rewards already requested or purchased are excluded from new goals (ADR 0044).
   const [shopRewards, setShopRewards] = useState<KidReward[] | null>(null);
   const previewId = preview?.id;
   useEffect(() => {
     let cancelled = false;
     getKidRewards(previewId)
       .then((res) => {
-        if (!cancelled) setShopRewards(res.rewards);
+        if (cancelled) return;
+        const claimed = new Set<number>([
+          ...(res.pending ?? []).map((p) => p.rewardId),
+          ...(res.bought ?? []).map((b) => b.rewardId),
+        ]);
+        setShopRewards(
+          res.rewards.filter(
+            (r) => !r.oneTime || !claimed.has(r.id) || r.id === existingGoal?.reward?.id,
+          ),
+        );
       })
       .catch(() => {
         if (!cancelled) setShopRewards([]);
@@ -188,7 +199,7 @@ export function GoalSetDialog({
     return () => {
       cancelled = true;
     };
-  }, [previewId]);
+  }, [previewId, existingGoal?.reward?.id]);
 
   // Most expensive first. A reward over the goal cap cannot be a goal, so it is not listed.
   const rewards = useMemo(
@@ -427,7 +438,22 @@ export function GoalSetDialog({
                         onClick={() => setSelectedRewardId(r.id)}
                         disabled={isEditing}
                       >
-                        <span className="goal-reward-title">{r.title}</span>
+                        <span className="goal-reward-lead">
+                          {hasRewardMedia(r.icon, r.imageVersion) && (
+                            <RewardMedia
+                              rewardId={r.id}
+                              icon={r.icon}
+                              imageVersion={r.imageVersion}
+                              size="sm"
+                            />
+                          )}
+                          <span className="goal-reward-title">{r.title}</span>
+                          {r.oneTime && (
+                            <Tag size="sm" type="purple" className="goal-reward-tag">
+                              One-time
+                            </Tag>
+                          )}
+                        </span>
                         <span className="goal-reward-price">
                           <strong>{formatDollars(r.priceCents)}</strong>
                           {alreadyHas ? (

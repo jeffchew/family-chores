@@ -42,8 +42,7 @@ import {
 import { useAppRefresh } from '../useStaleRefresh';
 import { useCalendarPendingMarks } from '../useCalendarPendingMarks';
 import { Card } from '../Card';
-import { IconBadge } from '../IconBadge';
-import { iconChoice } from '../icons';
+import { hasRewardMedia, hasRewardPhoto, RewardMedia } from '../RewardMedia';
 import { formatMaturityDateTime } from '../investments';
 import { playSound } from '../sounds';
 import { LazyViewErrorBoundary } from '../AppErrorBoundary';
@@ -99,6 +98,9 @@ function buyErrorMessage(e: unknown, onToday: boolean): string {
   }
   if (e instanceof ApiError && e.code === 'limit_reached') {
     return `You already bought that as many times as allowed ${onToday ? 'today' : 'on that day'}.`;
+  }
+  if (e instanceof ApiError && e.code === 'already_purchased') {
+    return 'You already requested or bought this one-time reward.';
   }
   if (e instanceof ApiError && e.code === 'shop_closed') return 'The shop is closed right now.';
   if (e instanceof ApiError && e.status === 404) return 'That reward is no longer offered.';
@@ -308,9 +310,10 @@ export function Shop({
   const inTab = (r: KidReward, which: RewardTab): boolean => {
     const waitingCount = waiting.filter((w) => w.rewardId === r.id).length;
     const boughtCount = boughtCounts.get(r.id) ?? 0;
+    const maxCount = r.oneTime ? 1 : r.dailyLimit;
     if (which === 'pending') return waitingCount > 0;
     if (which === 'received') return boughtCount > 0;
-    return waitingCount + boughtCount < r.dailyLimit;
+    return waitingCount + boughtCount < maxCount;
   };
 
   // One reward as a Card. Available has Buy, Pending only Cancel, Received no buttons.
@@ -320,8 +323,10 @@ export function Shop({
     const oldest = mine[0];
     const boughtCount = boughtCounts.get(r.id) ?? 0;
     const boughtNotes = boughtNotesByReward.get(r.id) ?? [];
-    // The Worker counts waiting and approved buys of the shown day against the limit.
-    const atLimit = mine.length + boughtCount >= r.dailyLimit;
+    const maxCount = r.oneTime ? 1 : r.dailyLimit;
+    // The Worker counts waiting and approved buys against the daily limit (or 1 across all time
+    // for a one-time reward).
+    const atLimit = mine.length + boughtCount >= maxCount;
     const tooPricey = r.priceCents > availableCents;
     const canBuy = which === 'available' && shopEnabled && !atLimit && canBuyOnDay;
     const canCancel = which === 'pending' && oldest !== undefined;
@@ -332,56 +337,92 @@ export function Shop({
       goalData !== null &&
       goalData.goal === null &&
       r.priceCents <= MAX_GOAL_CENTS;
+    const hasPhoto = hasRewardPhoto(r.imageVersion);
+    const description = r.oneTime
+      ? 'One-time purchase'
+      : r.dailyLimit === 1
+        ? 'Once a day'
+        : `Up to ${r.dailyLimit} a day`;
+    const bodyContent = (
+      <Card.Body>
+        <div className="card-meta">
+          <Tag size="sm" type="green" className="chore-price">
+            {formatDollars(r.priceCents)}
+          </Tag>
+          {r.oneTime && (
+            <Tag size="sm" type="purple">
+              One-time
+            </Tag>
+          )}
+          {mine.length > 0 && (
+            <Tag size="sm" type="blue">
+              {!r.oneTime && r.dailyLimit > 1
+                ? `Awaiting approval x${mine.length}`
+                : 'Awaiting approval'}
+            </Tag>
+          )}
+          {boughtCount > 0 && (
+            <Tag size="sm" type="green">
+              {r.oneTime ? 'Purchased' : r.dailyLimit > 1 ? `Bought x${boughtCount}` : 'Bought'}
+            </Tag>
+          )}
+        </div>
+        {/* Notes: the kid's on each waiting request, and both sides' on each received one. */}
+        {which === 'pending' &&
+          mine.map(
+            (w) =>
+              w.kidComment && (
+                <div key={w.id} className="card-text chore-note">
+                  Your note: {w.kidComment}
+                </div>
+              ),
+          )}
+        {which === 'received' &&
+          boughtNotes.map((n, i) => (
+            <Fragment key={i}>
+              {n.kidComment && (
+                <div className="card-text chore-note">Your note: {n.kidComment}</div>
+              )}
+              {n.reviewComment && (
+                <div className="card-text chore-note">Parent comments: {n.reviewComment}</div>
+              )}
+            </Fragment>
+          ))}
+        {r.description && <div className="card-text">{r.description}</div>}
+        {canBuy && tooPricey && <div className="card-text chore-meta">Not enough money yet.</div>}
+      </Card.Body>
+    );
     return (
       <Card key={r.id}>
-        <Card.Header>
-          <Card.Title
-            titleMedia={iconChoice(r.icon) ? <IconBadge iconKey={r.icon} /> : undefined}
-            description={r.dailyLimit === 1 ? 'Once a day' : `Up to ${r.dailyLimit} a day`}
-          >
-            {r.title}
-          </Card.Title>
-        </Card.Header>
-        <Card.Body>
-          <div className="card-meta">
-            <Tag size="sm" type="green" className="chore-price">
-              {formatDollars(r.priceCents)}
-            </Tag>
-            {mine.length > 0 && (
-              <Tag size="sm" type="blue">
-                {r.dailyLimit > 1 ? `Awaiting approval x${mine.length}` : 'Awaiting approval'}
-              </Tag>
-            )}
-            {boughtCount > 0 && (
-              <Tag size="sm" type="green">
-                {r.dailyLimit > 1 ? `Bought x${boughtCount}` : 'Bought'}
-              </Tag>
-            )}
+        {hasPhoto ? (
+          <div className="reward-card-media-layout">
+            <div className="reward-card-photo-col">
+              <RewardMedia rewardId={r.id} icon={r.icon} imageVersion={r.imageVersion} size="xl" />
+            </div>
+            <div className="reward-card-content-col">
+              <Card.Header>
+                <Card.Title description={description}>{r.title}</Card.Title>
+              </Card.Header>
+              {bodyContent}
+            </div>
           </div>
-          {/* Notes: the kid's on each waiting request, and both sides' on each received one. */}
-          {which === 'pending' &&
-            mine.map(
-              (w) =>
-                w.kidComment && (
-                  <div key={w.id} className="card-text chore-note">
-                    Your note: {w.kidComment}
-                  </div>
-                ),
-            )}
-          {which === 'received' &&
-            boughtNotes.map((n, i) => (
-              <Fragment key={i}>
-                {n.kidComment && (
-                  <div className="card-text chore-note">Your note: {n.kidComment}</div>
-                )}
-                {n.reviewComment && (
-                  <div className="card-text chore-note">Parent comments: {n.reviewComment}</div>
-                )}
-              </Fragment>
-            ))}
-          {r.description && <div className="card-text">{r.description}</div>}
-          {canBuy && tooPricey && <div className="card-text chore-meta">Not enough money yet.</div>}
-        </Card.Body>
+        ) : (
+          <>
+            <Card.Header>
+              <Card.Title
+                titleMedia={
+                  hasRewardMedia(r.icon, r.imageVersion) ? (
+                    <RewardMedia rewardId={r.id} icon={r.icon} imageVersion={r.imageVersion} />
+                  ) : undefined
+                }
+                description={description}
+              >
+                {r.title}
+              </Card.Title>
+            </Card.Header>
+            {bodyContent}
+          </>
+        )}
         {(canBuy || canCancel || canSaveFor) && (
           <Card.Footer>
             {canBuy && (

@@ -33,6 +33,7 @@ import { cancelRedemption } from '../repositories/redemptions';
 import { listSessionsForUser, revokeSession } from '../repositories/sessions';
 import { cancelTransfer, listTransferRecipients } from '../repositories/transfers';
 import { deleteAvatar, getAvatarVersion } from '../repositories/avatars';
+import { kidCanViewRewardImage } from '../repositories/rewardImages';
 import { parseKidInsightsRange } from './adminInsights';
 import {
   handleClaimChoreBadge,
@@ -42,7 +43,7 @@ import {
   parseClaimHabitMonthBody,
   parseClaimHabitWeekBody,
 } from './achievementInput';
-import { saveUploadedAvatar, sendAvatar } from './avatarInput';
+import { saveUploadedAvatar, sendAvatar, sendRewardImage } from './avatarInput';
 import { parseBonusRequestBody, submitBonusRequest } from './bonusRequestInput';
 import {
   handleBuyInvestment,
@@ -324,6 +325,20 @@ export function createMeRoutes(push: PushSender = silentPushSender): Hono<AppCon
       });
     }
     return c.json(await kidShopPayload(c.env.DB, actor.id, day));
+  });
+
+  // Reward photo (ADR 0044). Parents can read any reward's photo (including archived items in
+  // history or View as kid). Kids can only read photos for rewards offered to them or referenced
+  // by their own redemptions or savings goals (ADR 0003 sibling isolation); anything else is 404.
+  me.get('/rewards/:id/image', async (c) => {
+    const rawId = c.req.param('id');
+    const id = /^\d{1,9}$/.test(rawId) && Number(rawId) > 0 ? Number(rawId) : null;
+    if (id === null) return c.json({ error: 'invalid_input' }, 400);
+    const actor = c.get('actor');
+    if (actor.role !== 'parent' && !(await kidCanViewRewardImage(c.env.DB, actor.id, id))) {
+      return c.json({ error: 'not_found' }, 404);
+    }
+    return sendRewardImage(c, id);
   });
 
   // "Buy": ask a parent for one reward (spec 5.7, ADR 0019). The price is reserved at once, so it

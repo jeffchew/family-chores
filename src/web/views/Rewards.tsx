@@ -18,8 +18,7 @@ import {
 } from '@carbon/react';
 import { Edit } from '@carbon/icons-react';
 import { Card } from '../Card';
-import { IconBadge } from '../IconBadge';
-import { iconChoice } from '../icons';
+import { hasRewardMedia, hasRewardPhoto, RewardMedia } from '../RewardMedia';
 import { api, type KidShop, type Person, type Reward } from '../api';
 import { formatDollars } from '../format';
 import { RewardPanel } from './RewardPanel';
@@ -140,43 +139,50 @@ export function Rewards() {
         <p className="chore-empty">No rewards match that search.</p>
       ) : (
         <div className="card-list">
-          {shown.map((reward) => (
-            <Card key={reward.id}>
-              {/* Edit opens the side panel. Archive lives at the bottom of that panel. */}
-              <Card.Header
-                actions={
-                  <Card.Actions>
-                    <Card.Action>
-                      <IconButton
-                        kind="ghost"
-                        size="sm"
-                        label={`Edit ${reward.title}`}
-                        align="left"
-                        onClick={() => setPanel(reward)}
-                      >
-                        <Edit />
-                      </IconButton>
-                    </Card.Action>
-                  </Card.Actions>
-                }
-              >
-                <Card.Title
-                  titleMedia={
-                    iconChoice(reward.icon) ? <IconBadge iconKey={reward.icon} /> : undefined
-                  }
-                  description={
-                    reward.dailyLimit === 1 ? 'Once a day' : `Up to ${reward.dailyLimit} a day`
-                  }
-                >
-                  {reward.title}
-                </Card.Title>
-              </Card.Header>
-              {/* The kids and the price get their own row so the limit never crowds them. */}
+          {shown.map((reward) => {
+            const hasPhoto = hasRewardPhoto(reward.imageVersion);
+            const description = reward.oneTime
+              ? 'One-time purchase'
+              : reward.dailyLimit === 1
+                ? 'Once a day'
+                : `Up to ${reward.dailyLimit} a day`;
+            const actions = (
+              <Card.Actions>
+                <Card.Action>
+                  <IconButton
+                    kind="ghost"
+                    size="sm"
+                    label={`Edit ${reward.title}`}
+                    align="left"
+                    onClick={() => setPanel(reward)}
+                  >
+                    <Edit />
+                  </IconButton>
+                </Card.Action>
+              </Card.Actions>
+            );
+            const body = (
               <Card.Body>
                 <div className="card-meta">
                   <Tag type="gray" size="sm" className="chore-price">
                     {formatDollars(reward.priceCents)}
                   </Tag>
+                  {reward.oneTime && (
+                    <Tag type="purple" size="sm">
+                      One-time
+                    </Tag>
+                  )}
+                  {(reward.purchasedBy ?? []).map((entry) => (
+                    <Tag
+                      key={entry.kidId}
+                      type={entry.status === 'approved' ? 'green' : 'blue'}
+                      size="sm"
+                    >
+                      {entry.status === 'approved'
+                        ? `Purchased by ${entry.name}`
+                        : `Pending: ${entry.name}`}
+                    </Tag>
+                  ))}
                   <span className="chore-meta">
                     {reward.kids.length > 0
                       ? reward.kids.map((k) => k.name).join(' and ')
@@ -184,8 +190,51 @@ export function Rewards() {
                   </span>
                 </div>
               </Card.Body>
-            </Card>
-          ))}
+            );
+            return (
+              <Card key={reward.id}>
+                {/* Edit opens the side panel. Archive lives at the bottom of that panel. */}
+                {hasPhoto ? (
+                  <div className="reward-card-media-layout">
+                    <div className="reward-card-photo-col">
+                      <RewardMedia
+                        rewardId={reward.id}
+                        icon={reward.icon}
+                        imageVersion={reward.imageVersion}
+                        size="xl"
+                      />
+                    </div>
+                    <div className="reward-card-content-col">
+                      <Card.Header actions={actions}>
+                        <Card.Title description={description}>{reward.title}</Card.Title>
+                      </Card.Header>
+                      {body}
+                    </div>
+                  </div>
+                ) : (
+                  <>
+                    <Card.Header actions={actions}>
+                      <Card.Title
+                        titleMedia={
+                          hasRewardMedia(reward.icon, reward.imageVersion) ? (
+                            <RewardMedia
+                              rewardId={reward.id}
+                              icon={reward.icon}
+                              imageVersion={reward.imageVersion}
+                            />
+                          ) : undefined
+                        }
+                        description={description}
+                      >
+                        {reward.title}
+                      </Card.Title>
+                    </Card.Header>
+                    {body}
+                  </>
+                )}
+              </Card>
+            );
+          })}
         </div>
       )}
 

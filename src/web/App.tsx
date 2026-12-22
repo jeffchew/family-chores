@@ -146,11 +146,11 @@ function loadThemeSetting(): ThemeSettingType {
   return 'dark';
 }
 
-/** Deletes the Workbox avatar cache (vite.config.ts), ignoring blocked Cache Storage. */
+/** Deletes Workbox private image caches (avatars & reward photos, vite.config.ts). */
 async function clearAvatarCache(): Promise<void> {
   if (!('caches' in window)) return;
   try {
-    await caches.delete('avatars');
+    await Promise.all([caches.delete('avatars'), caches.delete('reward-images')]);
   } catch {
     // Cache Storage can be blocked in private mode; nothing to wipe.
   }

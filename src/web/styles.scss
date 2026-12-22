@@ -2799,3 +2799,175 @@ body {
   flex: 1;
   min-inline-size: 0;
 }
+
+// --- Reward photos and one-time rewards (ADR 0044) ---
+
+// Rounded-square thumbnail for reward photos in cards, goals, and history lists.
+.reward-media {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  border: 1px solid var(--cds-border-subtle-01);
+  border-radius: $spacing-02;
+  background: var(--cds-layer-01);
+}
+
+.reward-media-size-sm {
+  inline-size: $spacing-07;
+  block-size: $spacing-07;
+}
+
+.reward-media-size-md {
+  inline-size: $spacing-08;
+  block-size: $spacing-08;
+}
+
+.reward-media-size-lg {
+  inline-size: $spacing-10;
+  block-size: $spacing-10;
+}
+
+.reward-media-size-xl {
+  inline-size: $spacing-12;
+  block-size: $spacing-12;
+}
+
+.reward-media-img {
+  inline-size: 100%;
+  block-size: 100%;
+  object-fit: cover;
+}
+
+// Side-by-side layout for reward cards with an attached photo (Shop & Rewards). Places a larger
+// square photo in the left column so the title, subtitle, tags, and helper text align on one edge.
+.reward-card-media-layout {
+  display: flex;
+  flex: 1;
+  align-items: flex-start;
+  gap: $spacing-05;
+  padding-inline-start: $spacing-05;
+}
+
+.reward-card-photo-col {
+  flex: none;
+  padding-block: $spacing-05;
+}
+
+.reward-card-content-col {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-inline-size: 0;
+
+  > .cds--card__header {
+    padding-inline-start: 0;
+  }
+
+  > .cds--card__header > .cds--card__title {
+    margin-block-end: $spacing-03;
+  }
+
+  > .cds--card__body {
+    flex: 1;
+    padding-block-start: 0;
+    padding-inline-start: 0;
+  }
+}
+
+// Photo upload / drag-and-drop / clipboard paste dropzone in RewardPanel.
+.reward-photo-box {
+  padding: $spacing-04;
+  border: 1px dashed var(--cds-border-strong-01);
+  border-radius: $spacing-02;
+  background: var(--cds-layer-02);
+  transition:
+    border-color 120ms ease,
+    background 120ms ease;
+
+  &--dragging {
+    border-color: var(--cds-interactive);
+    background: var(--cds-highlight);
+  }
+}
+
+.reward-photo-current {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: $spacing-04;
+}
+
+.reward-photo-empty {
+  display: flex;
+  flex-direction: column;
+  gap: $spacing-03;
+}
+
+.reward-photo-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: $spacing-03;
+}
+
+.reward-photo-error {
+  margin-block-end: $spacing-03;
+}
+
+// Crop vs Fit-whole-image switcher and preview inside RewardImageCropModal.
+.reward-crop-switcher {
+  margin-block-end: $spacing-05;
+}
+
+.reward-fit-preview {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  block-size: 18rem;
+  padding: $spacing-04;
+  border: 1px solid var(--cds-border-subtle-01);
+  background: var(--cds-layer-01);
+}
+
+.reward-fit-img {
+  max-inline-size: 100%;
+  max-block-size: 100%;
+  object-fit: contain;
+}
+
+// Goal reward picker row lead (thumbnail + title + optional one-time tag).
+.goal-reward-lead {
+  display: flex;
+  flex: 1 1 auto;
+  align-items: center;
+  gap: $spacing-03;
+  min-inline-size: 0;
+}
+
+// GoalPane header row pairing reward photo with the goal title.
+.goal-ring-head {
+  display: flex;
+  align-items: center;
+  gap: $spacing-03;
+  min-inline-size: 0;
+}
+
+// KidHomeGoalCard header tags and media-beside-copy row.
+.goal-nudge-tags {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: $spacing-02;
+}
+
+.goal-nudge-body-row {
+  display: flex;
+  align-items: flex-start;
+  gap: $spacing-04;
+}
+
+.goal-nudge-body-copy {
+  flex: 1;
+  min-inline-size: 0;
+}

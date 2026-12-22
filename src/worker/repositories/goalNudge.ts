@@ -40,6 +40,11 @@ export interface GoalNudge {
   goalKind: GoalKind;
   /** The reward's title for a reward goal, else the goal's name. */
   goalTitle: string;
+  /** Linked reward details for rendering the photo/icon and one-time status on Home. */
+  rewardId: number | null;
+  rewardIcon: string | null;
+  rewardImageVersion: number | null;
+  rewardOneTime: boolean;
   targetCents: number;
   targetDate: string;
   /** Whole-dollar weekly Savings deposit that makes the date. Null when no deposit can. */
@@ -124,6 +129,10 @@ export async function getGoalNudge(
       goalId: goal.id,
       goalKind: goal.kind,
       goalTitle: goal.reward?.title ?? goal.title,
+      rewardId: goal.reward?.id ?? null,
+      rewardIcon: goal.reward?.icon ?? null,
+      rewardImageVersion: goal.reward?.imageVersion ?? null,
+      rewardOneTime: goal.reward?.oneTime ?? false,
       targetCents: goal.targetCents,
       targetDate: goal.targetDate,
       weeklyNeededCents: null,
@@ -175,6 +184,10 @@ export async function getGoalNudge(
     goalId: goal.id,
     goalKind: goal.kind,
     goalTitle: goal.reward?.title ?? goal.title,
+    rewardId: goal.reward?.id ?? null,
+    rewardIcon: goal.reward?.icon ?? null,
+    rewardImageVersion: goal.reward?.imageVersion ?? null,
+    rewardOneTime: goal.reward?.oneTime ?? false,
     targetCents: goal.targetCents,
     targetDate: goal.targetDate,
     weeklyNeededCents,

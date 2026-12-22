@@ -20,9 +20,12 @@ interface RewardJson {
   description: string;
   priceCents: number;
   dailyLimit: number;
+  oneTime: boolean;
   icon: string | null;
+  imageVersion: number | null;
   sound: string | null;
   kids: { id: number; name: string }[];
+  purchasedBy?: { kidId: number; name: string; status: 'pending' | 'approved' }[];
 }
 
 // A valid create body. Tests override single fields.
@@ -135,8 +138,9 @@ describe('rewards', () => {
       ['a long description', { description: 'x'.repeat(501) }],
       ['a free reward', { priceCents: 0 }],
       ['a fractional price', { priceCents: 1.5 }],
-      ['an enormous price', { priceCents: 100_001 }],
+      ['an enormous price', { priceCents: 1_000_001 }],
       ['a price as text', { priceCents: '200' }],
+      ['a non-boolean oneTime flag', { oneTime: 'yes' }],
       ['a zero daily limit', { dailyLimit: 0 }],
       ['a daily limit above 50', { dailyLimit: 51 }],
       ['an icon with capitals', { icon: 'Game' }],

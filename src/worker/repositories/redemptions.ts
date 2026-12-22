@@ -30,6 +30,8 @@ export type RequestFailure =
   | 'insufficient'
   // The kid already bought this reward as many times as its daily limit allows today.
   | 'limit_reached'
+  // This is a one-time reward and the kid already has a pending or approved redemption for it.
+  | 'already_purchased'
   // This clientId was already used for a different kid or reward.
   | 'client_id_conflict';
 
@@ -92,10 +94,16 @@ export async function requestRedemption(
          JOIN users u ON u.id = rk.kid_id AND u.role = 'kid' AND u.active = 1
          WHERE r.id = ? AND r.archived = 0 AND u.shop_open = 1
            AND u.balance_cents - u.reserved_cents >= r.price_cents
-           AND (SELECT COUNT(*) FROM reward_redemptions x
-                WHERE x.kid_id = u.id AND x.reward_id = r.id AND x.requested_on = ?
-                  AND x.status IN ('pending', 'approved'))
-               < r.daily_limit
+           AND (
+             (r.one_time = 0 AND (SELECT COUNT(*) FROM reward_redemptions x
+                  WHERE x.kid_id = u.id AND x.reward_id = r.id AND x.requested_on = ?
+                    AND x.status IN ('pending', 'approved')) < r.daily_limit)
+             OR
+             (r.one_time = 1 AND NOT EXISTS (
+                  SELECT 1 FROM reward_redemptions x
+                  WHERE x.kid_id = u.id AND x.reward_id = r.id
+                    AND x.status IN ('pending', 'approved')))
+           )
          ON CONFLICT (client_id) DO NOTHING`,
       )
       .bind(at, today, clientId, requestedBy ?? null, comment, kidId, rewardId, today),
@@ -131,10 +139,13 @@ async function whyNotRequested(
 ): Promise<RequestFailure> {
   const row = await db
     .prepare(
-      `SELECT r.price_cents, r.daily_limit, u.shop_open, u.balance_cents, u.reserved_cents,
+      `SELECT r.price_cents, r.daily_limit, r.one_time, u.shop_open, u.balance_cents, u.reserved_cents,
               (SELECT COUNT(*) FROM reward_redemptions x
                WHERE x.kid_id = u.id AND x.reward_id = r.id AND x.requested_on = ?
-                 AND x.status IN ('pending', 'approved')) AS used
+                 AND x.status IN ('pending', 'approved')) AS used,
+              EXISTS (SELECT 1 FROM reward_redemptions x
+                      WHERE x.kid_id = u.id AND x.reward_id = r.id
+                        AND x.status IN ('pending', 'approved')) AS one_time_used
        FROM rewards r
        JOIN reward_kids rk ON rk.reward_id = r.id AND rk.kid_id = ?
        JOIN users u ON u.id = rk.kid_id AND u.role = 'kid' AND u.active = 1
@@ -144,14 +155,17 @@ async function whyNotRequested(
     .first<{
       price_cents: number;
       daily_limit: number;
+      one_time: number;
       shop_open: number;
       balance_cents: number;
       reserved_cents: number;
       used: number;
+      one_time_used: number;
     }>();
   if (!row) return 'not_found';
   if (row.shop_open !== 1) return 'shop_closed';
-  if (row.used >= row.daily_limit) return 'limit_reached';
+  if (row.one_time === 1 && row.one_time_used === 1) return 'already_purchased';
+  if (row.one_time === 0 && row.used >= row.daily_limit) return 'limit_reached';
   return 'insufficient';
 }
 
@@ -323,11 +337,14 @@ export async function cancelRedemption(
 // One request waiting for a parent, with what the parent needs to decide.
 export interface PendingRedemption {
   id: number;
+  rewardId: number;
   kidId: number;
   kidName: string;
   rewardTitle: string;
   // Key of a Carbon icon (ADR 0009), or null for none.
   icon: string | null;
+  // Version of the reward's photo, or null when using an icon (ADR 0044).
+  imageVersion: number | null;
   // What approving will take. Frozen at request time.
   costCents: number;
   kidComment: string | null;
@@ -340,10 +357,12 @@ export interface PendingRedemption {
 // Raw column names as stored in the database (snake_case).
 interface PendingRedemptionRow {
   id: number;
+  reward_id: number;
   kid_id: number;
   kid_name: string;
   title: string;
   icon: string | null;
+  image_version: number | null;
   cost_cents_snapshot: number;
   kid_comment: string | null;
   requested_at: number;
@@ -366,10 +385,12 @@ export async function listPendingRedemptions(
 ): Promise<PendingRedemption[]> {
   const { results } = await db
     .prepare(
-      `SELECT x.id, x.kid_id, k.display_name AS kid_name, r.title, r.icon, x.cost_cents_snapshot,
+      `SELECT x.id, x.reward_id, x.kid_id, k.display_name AS kid_name, r.title, r.icon,
+              ri.updated_at AS image_version, x.cost_cents_snapshot,
               x.kid_comment, x.requested_at, p.display_name AS by_name
        FROM reward_redemptions x
        JOIN rewards r ON r.id = x.reward_id
+       LEFT JOIN reward_images ri ON ri.reward_id = r.id
        JOIN users k ON k.id = x.kid_id
        LEFT JOIN users p ON p.id = x.requested_by
        WHERE x.status = 'pending' AND (? IS NULL OR x.kid_id = ?)
@@ -379,10 +400,12 @@ export async function listPendingRedemptions(
     .all<PendingRedemptionRow>();
   return results.map((row) => ({
     id: row.id,
+    rewardId: row.reward_id,
     kidId: row.kid_id,
     kidName: row.kid_name,
     rewardTitle: row.title,
     icon: row.icon,
+    imageVersion: row.image_version,
     costCents: row.cost_cents_snapshot,
     kidComment: row.kid_comment,
     requestedAt: row.requested_at,
@@ -393,10 +416,13 @@ export async function listPendingRedemptions(
 // One purchase on a kid's Home history: waiting for a parent, or decided in the last 30 days.
 export interface KidRedemptionItem {
   id: number;
+  rewardId: number;
   status: 'pending' | 'approved' | 'rejected';
   rewardTitle: string;
   // Key of a Carbon icon (ADR 0009), or null for none.
   icon: string | null;
+  // Version of the reward's photo, or null when using an icon (ADR 0044).
+  imageVersion: number | null;
   costCents: number;
   // The parent's note on a decision, or null (always null while pending).
   reviewComment: string | null;
@@ -412,9 +438,11 @@ export interface KidRedemptionItem {
 // Raw column names as stored in the database (snake_case).
 interface KidRedemptionRow {
   id: number;
+  reward_id: number;
   status: 'pending' | 'approved' | 'rejected';
   title: string;
   icon: string | null;
+  image_version: number | null;
   cost_cents_snapshot: number;
   review_comment: string | null;
   kid_comment: string | null;
@@ -444,17 +472,21 @@ export async function listKidRedemptions(
   const { results } = await db
     .prepare(
       `SELECT * FROM (
-         SELECT x.id, x.status, r.title, r.icon, x.cost_cents_snapshot, x.review_comment,
+         SELECT x.id, x.reward_id, x.status, r.title, r.icon, ri.updated_at AS image_version,
+                x.cost_cents_snapshot, x.review_comment,
                 x.kid_comment, rv.display_name AS reviewer_name, x.requested_at AS at
          FROM reward_redemptions x
          JOIN rewards r ON r.id = x.reward_id
+         LEFT JOIN reward_images ri ON ri.reward_id = r.id
          LEFT JOIN users rv ON rv.id = x.reviewed_by
          WHERE x.kid_id = ? AND x.status = 'pending'
          UNION ALL
-         SELECT x.id, x.status, r.title, r.icon, x.cost_cents_snapshot, x.review_comment,
+         SELECT x.id, x.reward_id, x.status, r.title, r.icon, ri.updated_at AS image_version,
+                x.cost_cents_snapshot, x.review_comment,
                 x.kid_comment, rv.display_name AS reviewer_name, x.reviewed_at AS at
          FROM reward_redemptions x
          JOIN rewards r ON r.id = x.reward_id
+         LEFT JOIN reward_images ri ON ri.reward_id = r.id
          LEFT JOIN users rv ON rv.id = x.reviewed_by
          WHERE x.kid_id = ? AND x.reviewed_at >= ? AND x.status IN ('approved', 'rejected')
        )
@@ -465,9 +497,11 @@ export async function listKidRedemptions(
     .all<KidRedemptionRow>();
   return results.map((row) => ({
     id: row.id,
+    rewardId: row.reward_id,
     status: row.status,
     rewardTitle: row.title,
     icon: row.icon,
+    imageVersion: row.image_version,
     costCents: row.cost_cents_snapshot,
     reviewComment: row.review_comment,
     kidComment: row.kid_comment,
@@ -499,18 +533,20 @@ export interface KidShopState {
 }
 
 /**
- * Reads a kid's spendable money and the purchases of one day for the Rewards screen. Always
- * filtered by kid_id (ADR 0003), so it can only ever return this kid's rows. Oldest request first,
- * so with several waiting for one reward Cancel takes back the oldest.
+ * Reads a kid's spendable money and the purchases of one day for the Rewards screen, plus any
+ * pending or approved redemption of an active one-time reward across all days so one-time items
+ * stay in Pending or Received regardless of the selected date (ADR 0044). Always filtered by
+ * kid_id (ADR 0003), so it can only ever return this kid's rows. Oldest request first, so with
+ * several waiting for one reward Cancel takes back the oldest.
  *
- * @param day The New York day to show (ADR 0022). A purchase counts for its requested_on day.
+ * @param day The New York day to show (ADR 0022). A repeatable purchase counts for its requested_on day.
  */
 export async function getKidShopState(
   db: D1Database,
   kidId: number,
   day: string,
 ): Promise<KidShopState> {
-  const [money, waiting, done] = await db.batch([
+  const [money, waiting, done, oneTimeWaiting, oneTimeDone] = await db.batch([
     db
       .prepare(
         `SELECT balance_cents - reserved_cents AS available, reserved_cents AS reserved
@@ -526,26 +562,71 @@ export async function getKidShopState(
       .bind(kidId, day),
     db
       .prepare(
-        `SELECT reward_id, kid_comment, review_comment FROM reward_redemptions
+        `SELECT id, reward_id, kid_comment, review_comment FROM reward_redemptions
          WHERE kid_id = ? AND status = 'approved' AND requested_on = ?
          ORDER BY requested_at, id`,
       )
       .bind(kidId, day),
+    db
+      .prepare(
+        `SELECT rr.id, rr.reward_id, rr.kid_comment
+         FROM reward_kids rk
+         JOIN rewards r ON r.id = rk.reward_id AND r.archived = 0 AND r.one_time = 1
+         JOIN reward_redemptions rr
+           ON rr.kid_id = rk.kid_id AND rr.reward_id = r.id AND rr.status = 'pending'
+         WHERE rk.kid_id = ?
+         ORDER BY rr.requested_at, rr.id`,
+      )
+      .bind(kidId),
+    db
+      .prepare(
+        `SELECT rr.id, rr.reward_id, rr.kid_comment, rr.review_comment
+         FROM reward_kids rk
+         JOIN rewards r ON r.id = rk.reward_id AND r.archived = 0 AND r.one_time = 1
+         JOIN reward_redemptions rr
+           ON rr.kid_id = rk.kid_id AND rr.reward_id = r.id AND rr.status = 'approved'
+         WHERE rk.kid_id = ?
+         ORDER BY rr.requested_at, rr.id`,
+      )
+      .bind(kidId),
   ]);
   const moneyRow = money?.results[0] as { available: number; reserved: number } | undefined;
-  const rows = (waiting?.results ?? []) as {
+  const dayWaiting = (waiting?.results ?? []) as {
     id: number;
     reward_id: number;
     kid_comment: string | null;
   }[];
-  const approved = (done?.results ?? []) as {
+  const extraWaiting = (oneTimeWaiting?.results ?? []) as {
+    id: number;
+    reward_id: number;
+    kid_comment: string | null;
+  }[];
+  const seenWaiting = new Set<number>();
+  const pending: KidShopState['pending'] = [];
+  for (const r of [...dayWaiting, ...extraWaiting]) {
+    if (seenWaiting.has(r.id)) continue;
+    seenWaiting.add(r.id);
+    pending.push({ id: r.id, rewardId: r.reward_id, kidComment: r.kid_comment });
+  }
+
+  const dayApproved = (done?.results ?? []) as {
+    id: number;
     reward_id: number;
     kid_comment: string | null;
     review_comment: string | null;
   }[];
-  // One entry per reward, in the order its first purchase was made.
+  const extraApproved = (oneTimeDone?.results ?? []) as {
+    id: number;
+    reward_id: number;
+    kid_comment: string | null;
+    review_comment: string | null;
+  }[];
+  // One entry per reward, in the order its first purchase was made; dedupe by redemption id.
+  const seenApproved = new Set<number>();
   const bought = new Map<number, KidShopState['bought'][number]>();
-  for (const r of approved) {
+  for (const r of [...dayApproved, ...extraApproved]) {
+    if (seenApproved.has(r.id)) continue;
+    seenApproved.add(r.id);
     const entry = bought.get(r.reward_id) ?? { rewardId: r.reward_id, count: 0, notes: [] };
     entry.count += 1;
     entry.notes.push({ kidComment: r.kid_comment, reviewComment: r.review_comment });
@@ -554,7 +635,7 @@ export async function getKidShopState(
   return {
     availableCents: moneyRow?.available ?? 0,
     reservedCents: moneyRow?.reserved ?? 0,
-    pending: rows.map((r) => ({ id: r.id, rewardId: r.reward_id, kidComment: r.kid_comment })),
+    pending,
     bought: [...bought.values()],
   };
 }

@@ -39,6 +39,7 @@ import {
 import { LazyViewErrorBoundary } from '../AppErrorBoundary';
 import type { AppCarbonTheme } from '../components/EChart';
 import { formatDate, formatDollars } from '../format';
+import { hasRewardMedia, RewardMedia } from '../RewardMedia';
 import { INVESTMENT_TERM_PRESETS } from '../investments';
 import {
   classifyStatus,
@@ -995,7 +996,19 @@ export function GoalPane({ data, theme, onSetGoal, onCancelGoal, onCompleteGoal 
             <span className="goal-ring-pct">{pctNum}%</span>
           </div>
           <div className="goal-ring-info">
-            <h2 className="goal-ring-title">{goal.title}</h2>
+            <div className="goal-ring-head">
+              {goal.kind === 'reward' &&
+                goal.reward &&
+                hasRewardMedia(goal.reward.icon, goal.reward.imageVersion) && (
+                  <RewardMedia
+                    rewardId={goal.reward.id}
+                    icon={goal.reward.icon}
+                    imageVersion={goal.reward.imageVersion}
+                    size="lg"
+                  />
+                )}
+              <h2 className="goal-ring-title">{goal.title}</h2>
+            </div>
             <div className="goal-ring-amounts">
               <span>
                 {formatDollars(countedCents)}{' '}
@@ -1012,6 +1025,16 @@ export function GoalPane({ data, theme, onSetGoal, onCancelGoal, onCompleteGoal 
                   }
                 >
                   {isBought ? 'Bought!' : STATUS_LABEL[forecast.status]}
+                </Tag>
+              )}
+              {goal.reward?.oneTime && (
+                <Tag size="sm" type="purple">
+                  One-time
+                </Tag>
+              )}
+              {goal.kind === 'reward' && goal.purchase === 'pending' && (
+                <Tag size="sm" type="blue">
+                  Awaiting approval
                 </Tag>
               )}
               <span className="chore-meta">By {formatDate(goal.targetDate)}</span>

@@ -11,8 +11,10 @@ import { Hono } from 'hono';
 // Pure data shared with the web sound catalog (no DOM globals), so the two lists cannot drift.
 import { LEGACY_SOUND_MAP } from '../../web/legacySounds';
 import type { AppContext } from '../bindings';
+import { MAX_GOAL_CENTS } from '../goals';
 import { nowSeconds } from '../middleware';
 import { silentPushSender, type PushSender } from '../push';
+import { activeRewardExists, deleteRewardImage } from '../repositories/rewardImages';
 import {
   archiveReward,
   createReward,
@@ -33,11 +35,14 @@ import {
   MAX_DESCRIPTION,
   MAX_ICON_LENGTH,
   MAX_TITLE,
-  MAX_VALUE_CENTS,
   parseId,
 } from './adminChores';
+import { saveUploadedRewardImage, sendRewardImage } from './avatarInput';
 import { buyReward, kidShopPayload, parseRewardBuyBody, resolveShopDate } from './redemptionInput';
 import { parseTransferBody, sendTransfer } from './transferInput';
+
+// Largest reward price ($10,000.00), matching MAX_GOAL_CENTS so big-ticket savings goals work.
+export const MAX_REWARD_PRICE_CENTS = MAX_GOAL_CENTS;
 
 // How many times one kid may buy a reward in a day. Stops a typo from making a reward unlimited.
 const MAX_DAILY_LIMIT = 50;
@@ -70,7 +75,7 @@ function isValidRewardSound(value: unknown): value is string {
  * @returns The clean input (without the clock field the caller adds), or null if invalid.
  */
 function parseRewardRequest(body: Record<string, unknown>): Omit<RewardInput, 'now'> | null {
-  const { title, description, priceCents, dailyLimit, icon, sound, kidIds } = body;
+  const { title, description, priceCents, dailyLimit, oneTime, icon, sound, kidIds } = body;
   if (typeof title !== 'string') return null;
   const cleanTitle = title.trim();
   if (cleanTitle.length < 1 || cleanTitle.length > MAX_TITLE) return null;
@@ -80,9 +85,12 @@ function parseRewardRequest(body: Record<string, unknown>): Omit<RewardInput, 'n
   if (cleanDescription.trim().length > MAX_DESCRIPTION) return null;
 
   // A reward costs at least one cent, otherwise it would be free.
-  if (!isIntBetween(priceCents, 1, MAX_VALUE_CENTS)) return null;
-  const cleanLimit = dailyLimit === undefined ? 1 : dailyLimit;
-  if (!isIntBetween(cleanLimit, 1, MAX_DAILY_LIMIT)) return null;
+  if (!isIntBetween(priceCents, 1, MAX_REWARD_PRICE_CENTS)) return null;
+
+  if (oneTime !== undefined && typeof oneTime !== 'boolean') return null;
+  const cleanOneTime = oneTime === true;
+  const cleanLimit = cleanOneTime ? 1 : dailyLimit === undefined ? 1 : dailyLimit;
+  if (!cleanOneTime && !isIntBetween(cleanLimit, 1, MAX_DAILY_LIMIT)) return null;
 
   // Missing and null both mean "no icon". Anything else must be a short kebab-case key.
   const cleanIcon = icon === undefined ? null : icon;
@@ -113,7 +121,8 @@ function parseRewardRequest(body: Record<string, unknown>): Omit<RewardInput, 'n
     title: cleanTitle,
     description: cleanDescription.trim(),
     priceCents,
-    dailyLimit: cleanLimit,
+    dailyLimit: cleanLimit as number,
+    oneTime: cleanOneTime,
     icon: cleanIcon,
     sound: cleanSound,
     kidIds: [...new Set(kidIds as number[])],
@@ -177,6 +186,27 @@ export function createAdminRewardRoutes(push: PushSender = silentPushSender): Ho
     return (await archiveReward(c.env.DB, id))
       ? c.json({ ok: true })
       : c.json({ error: 'not_found' }, 404);
+  });
+
+  // Reward photo upload, download, and removal (ADR 0044). Same raw-image body and 100 KB /
+  // magic-byte rules as profile avatars (ADR 0026). Parents can read any reward's photo (including
+  // archived rewards shown in history) and upload or remove photos on active rewards.
+  rewards.get('/rewards/:id/image', (c) => {
+    const id = parseId(c.req.param('id'));
+    return id === null ? c.json({ error: 'invalid_input' }, 400) : sendRewardImage(c, id);
+  });
+  rewards.put('/rewards/:id/image', async (c) => {
+    const id = parseId(c.req.param('id'));
+    if (id === null) return c.json({ error: 'invalid_input' }, 400);
+    if (!(await activeRewardExists(c.env.DB, id))) return c.json({ error: 'not_found' }, 404);
+    return saveUploadedRewardImage(c, id);
+  });
+  rewards.delete('/rewards/:id/image', async (c) => {
+    const id = parseId(c.req.param('id'));
+    if (id === null) return c.json({ error: 'invalid_input' }, 400);
+    if (!(await activeRewardExists(c.env.DB, id))) return c.json({ error: 'not_found' }, 404);
+    await deleteRewardImage(c.env.DB, id);
+    return c.json({ ok: true });
   });
 
   // Open or close ONE kid's shop with { enabled: boolean }. The other kid is not affected. A
