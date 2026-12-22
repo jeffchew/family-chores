@@ -14,5 +14,10 @@
     "isolatedModules": true,
     "types": ["node"]
   },
-  "include": ["./**/*.ts", "../playwright.config.ts", "../playwright.screenshots.config.ts"]
+  "include": [
+    "./**/*.ts",
+    "../scripts/demo-baseline.d.ts",
+    "../playwright.config.ts",
+    "../playwright.screenshots.config.ts"
+  ]
 }

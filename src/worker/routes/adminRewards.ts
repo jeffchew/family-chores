@@ -11,6 +11,7 @@ import { Hono } from 'hono';
 // Pure data shared with the web sound catalog (no DOM globals), so the two lists cannot drift.
 import { LEGACY_SOUND_MAP } from '../../web/legacySounds';
 import type { AppContext } from '../bindings';
+import { isDemoMode } from '../demo';
 import { MAX_GOAL_CENTS } from '../goals';
 import { nowSeconds } from '../middleware';
 import { silentPushSender, type PushSender } from '../push';
@@ -196,12 +197,14 @@ export function createAdminRewardRoutes(push: PushSender = silentPushSender): Ho
     return id === null ? c.json({ error: 'invalid_input' }, 400) : sendRewardImage(c, id);
   });
   rewards.put('/rewards/:id/image', async (c) => {
+    if (isDemoMode(c.env)) return c.json({ error: 'demo_uploads_disabled' }, 403);
     const id = parseId(c.req.param('id'));
     if (id === null) return c.json({ error: 'invalid_input' }, 400);
     if (!(await activeRewardExists(c.env.DB, id))) return c.json({ error: 'not_found' }, 404);
     return saveUploadedRewardImage(c, id);
   });
   rewards.delete('/rewards/:id/image', async (c) => {
+    if (isDemoMode(c.env)) return c.json({ error: 'demo_uploads_disabled' }, 403);
     const id = parseId(c.req.param('id'));
     if (id === null) return c.json({ error: 'invalid_input' }, 400);
     if (!(await activeRewardExists(c.env.DB, id))) return c.json({ error: 'not_found' }, 404);

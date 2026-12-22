@@ -259,6 +259,28 @@ Emails must be lower-case (`CHECK (email = lower(email))`). Sign in as that pare
 
 4. Start the local dev server with `npm run dev`. Sign-in codes print in the terminal because the local dev mailer logs codes instead of sending email.
 
+### Local demo trial and standalone demo deployment
+
+To spin up a realistic sample household locally (chores, pending approvals, Savings, Time Vaults, Goals, streaks, badges, and a 14-day Countdown Challenge) without creating `seed.local.json`:
+
+```sh
+npm run seed:demo:local
+```
+
+Add `DEMO_MODE=true` to `.dev.vars` (alongside `AUTH_SECRET`) to preview the one-click persona sign-in screen and instant demo user switcher locally via `npm run dev`.
+
+For a standalone public demo deployment on a separate free Cloudflare account:
+
+1. On the separate Cloudflare account, create D1 database `family-chores-demo` (`npx wrangler d1 create family-chores-demo`).
+2. Clone the public template into a private `family-chores-demo` repo keeping the template as `upstream`, and commit a config-only `wrangler.toml` with the demo Worker name, `database_id`, `workers_dev = true`, and `DEMO_MODE = "true"` (leaving `[[send_email]]` and all optional external secrets unset).
+3. Connect Cloudflare Workers Builds (on the separate account) to `family-chores-demo` (`main` branch), set `AUTH_SECRET` on the demo Worker (plus optional `DEMO_ACCESS_CODE` if invite-only), and run the one-time initial bootstrap:
+
+   ```sh
+   npm run demo:reset -- --bootstrap
+   ```
+
+4. In `family-chores-demo` GitHub Settings (Secrets and variables > Actions), set the separate account's `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` secrets and repository variable `DEMO_RESET_ENABLED = true` so `.github/workflows/demo-reset.yml` resets the demo database daily at `09:00 UTC` (and via manual `workflow_dispatch`). `scripts/demo-reset.js` aborts unless `app_meta.env_kind = 'demo'` and verifies Money Invariants I1–I7 after every reset.
+
 ## 6. Android APK and push notifications
 
 See [android-app.md](android-app.md) for APK build, signing, GitHub Release publishing, and one-tap release email instructions, and [ADR 0028](adr/0028-push-notifications.md) for the FCM push architecture.

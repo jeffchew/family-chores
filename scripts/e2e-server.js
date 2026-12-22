@@ -11,10 +11,11 @@ import { spawn, spawnSync } from 'node:child_process';
 import { createWriteStream, existsSync, mkdirSync, rmSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 
-export const E2E_STATE_DIR = resolve('.wrangler/e2e-state');
+export const E2E_STATE_DIR = resolve(process.env.E2E_STATE_DIR ?? '.wrangler/e2e-state');
 export const E2E_LOG_FILE = join(E2E_STATE_DIR, 'server.log');
 const BUILT_WRANGLER_CONFIG = resolve('dist/family_chores_staging/wrangler.json');
 const PORT = process.env.E2E_PORT ?? '4173';
+const DEMO_MODE = process.env.E2E_DEMO_MODE === 'true';
 // Synthetic secret used only by the local E2E Worker; never used outside localhost tests.
 const E2E_AUTH_SECRET = 'e2e-local-test-auth-secret-not-for-production';
 
@@ -76,6 +77,7 @@ function startServer() {
       PORT,
       '--var',
       `AUTH_SECRET:${E2E_AUTH_SECRET}`,
+      ...(DEMO_MODE ? ['--var', 'DEMO_MODE:true'] : []),
       '--show-interactive-dev-session=false',
     ],
     {

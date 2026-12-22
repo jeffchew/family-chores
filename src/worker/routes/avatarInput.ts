@@ -4,6 +4,7 @@
 // (/api/admin/people/:id/avatar). Both must apply the same checks, so the checks live here once.
 import type { Context } from 'hono';
 import type { AppContext } from '../bindings';
+import { isDemoMode } from '../demo';
 import { getAvatar, MAX_AVATAR_BYTES, setAvatar, sniffAvatarType } from '../repositories/avatars';
 import {
   getRewardImage,
@@ -73,6 +74,7 @@ export async function saveUploadedAvatar(
   c: Context<AppContext>,
   userId: number,
 ): Promise<Response> {
+  if (isDemoMode(c.env)) return c.json({ error: 'demo_uploads_disabled' }, 403);
   const body = await readBoundedBody(c.req.raw, MAX_AVATAR_BYTES);
   if (!body.ok) {
     return body.reason === 'too_large'
@@ -128,6 +130,7 @@ export async function saveUploadedRewardImage(
   c: Context<AppContext>,
   rewardId: number,
 ): Promise<Response> {
+  if (isDemoMode(c.env)) return c.json({ error: 'demo_uploads_disabled' }, 403);
   const body = await readBoundedBody(c.req.raw, MAX_REWARD_IMAGE_BYTES);
   if (!body.ok) {
     return body.reason === 'too_large'

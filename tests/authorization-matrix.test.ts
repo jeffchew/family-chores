@@ -90,7 +90,9 @@ describe('authorization matrix', () => {
         let asCaller = callers[who];
         if (
           who !== 'anonymous' &&
-          (route.path === '/api/me/logout' || route.path.startsWith('/api/me/sessions/'))
+          (route.path === '/api/me/logout' ||
+            route.path === '/api/me/demo-switch' ||
+            route.path.startsWith('/api/me/sessions/'))
         ) {
           asCaller = await signedIn(
             who === 'parent' ? 'parent' : 'kid',

@@ -11,6 +11,8 @@ import { defineConfig, devices } from '@playwright/test';
 
 const PORT = process.env.E2E_PORT ?? '4173';
 const BASE_URL = `http://localhost:${PORT}`;
+const DEMO_PORT = process.env.E2E_DEMO_PORT ?? '4174';
+const DEMO_BASE_URL = `http://localhost:${DEMO_PORT}`;
 
 export default defineConfig({
   testDir: './e2e',
@@ -46,10 +48,23 @@ export default defineConfig({
       },
     },
   ],
-  webServer: {
-    command: 'node scripts/e2e-server.js',
-    url: `${BASE_URL}/api/health`,
-    reuseExistingServer: false,
-    timeout: 60_000,
-  },
+  webServer: [
+    {
+      command: 'node scripts/e2e-server.js',
+      url: `${BASE_URL}/api/health`,
+      reuseExistingServer: false,
+      timeout: 60_000,
+    },
+    {
+      command: 'node scripts/e2e-server.js',
+      env: {
+        E2E_PORT: DEMO_PORT,
+        E2E_STATE_DIR: '.wrangler/e2e-demo-state',
+        E2E_DEMO_MODE: 'true',
+      },
+      url: `${DEMO_BASE_URL}/api/health`,
+      reuseExistingServer: false,
+      timeout: 60_000,
+    },
+  ],
 });

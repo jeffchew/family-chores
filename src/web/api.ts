@@ -17,6 +17,22 @@ export type { Cadence };
 // Role as the API reports it.
 export type Role = 'parent' | 'kid';
 
+// Fixed synthetic demo personas (ADR 0037).
+export type DemoPersonaKey = 'parent' | 'kid_1' | 'kid_2';
+
+export interface DemoPersonaInfo {
+  key: DemoPersonaKey;
+  displayName: string;
+  role: Role;
+  description: string;
+}
+
+export interface AuthModeResponse {
+  demoMode: boolean;
+  requiresCode: boolean;
+  personas: DemoPersonaInfo[];
+}
+
 // The signed-in person, from GET /api/me.
 export interface Me {
   id: number;
@@ -26,6 +42,10 @@ export interface Me {
   avatarVersion: number | null;
   // Active household IANA time zone reported by the Worker.
   timeZone?: string;
+  // True only when running with Worker var DEMO_MODE = "true" (ADR 0037).
+  isDemo?: boolean;
+  // Active persona key when isDemo is true.
+  demoPersona?: DemoPersonaKey;
 }
 
 // One signed-in device. Times are Unix seconds. `current` is only sent by /api/me/sessions.
@@ -1860,6 +1880,11 @@ export type GoalNudgeResponse = { state: 'none' } | GoalNudge;
 /** Loads the Home card for the kid's active goal, or `{ state: 'none' }`. Read-only. */
 export function getGoalNudge(previewKidId?: number): Promise<GoalNudgeResponse> {
   return api<GoalNudgeResponse>('GET', `${goalBasePath(previewKidId)}/nudge`);
+}
+
+/** Loads the sign-in mode (email OTP vs. demo personas) without caching under a user. */
+export function getAuthMode(): Promise<AuthModeResponse> {
+  return send<AuthModeResponse>('GET', '/api/auth/mode');
 }
 
 // The plain request, with no saving. Split out so readThrough can wrap just the GET.

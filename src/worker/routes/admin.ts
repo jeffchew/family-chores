@@ -5,6 +5,7 @@
 // anonymous caller never reaches these handlers.
 import { Hono } from 'hono';
 import type { AppContext } from '../bindings';
+import { isDemoMode } from '../demo';
 import { nowSeconds } from '../middleware';
 import { deleteAvatar } from '../repositories/avatars';
 import { listSessionsForUser, revokeSession } from '../repositories/sessions';
@@ -55,7 +56,9 @@ export function createAdminRoutes(): Hono<AppContext> {
 
   // Add a person. They can then sign in with their email. (On the free email plan the address
   // must also be a verified destination in Cloudflare before codes reach it: ADR 0001.)
+  // Blocked in demo mode so visitors cannot break or replace the demo personas (ADR 0037).
   admin.post('/people', async (c) => {
+    if (isDemoMode(c.env)) return c.json({ error: 'demo_protected' }, 409);
     const body = await c.req.json().catch(() => null);
     const email = normalizeEmail(body?.email);
     const displayName = typeof body?.displayName === 'string' ? body.displayName.trim() : '';
@@ -77,7 +80,9 @@ export function createAdminRoutes(): Hono<AppContext> {
 
   // Edit a person: any of { active, displayName, email }, at least one. Role is fixed. A parent
   // cannot switch themselves off, which would lock the household out of its own admin screen.
+  // Blocked in demo mode so visitors cannot break or lock out demo personas (ADR 0037).
   admin.patch('/people/:id', async (c) => {
+    if (isDemoMode(c.env)) return c.json({ error: 'demo_protected' }, 409);
     const id = parseId(c.req.param('id'));
     const body = await c.req.json().catch(() => null);
     if (id === null || typeof body !== 'object' || body === null) {
@@ -121,12 +126,14 @@ export function createAdminRoutes(): Hono<AppContext> {
     return id === null ? c.json({ error: 'invalid_input' }, 400) : sendAvatar(c, id);
   });
   admin.put('/people/:id/avatar', async (c) => {
+    if (isDemoMode(c.env)) return c.json({ error: 'demo_uploads_disabled' }, 403);
     const id = parseId(c.req.param('id'));
     if (id === null) return c.json({ error: 'invalid_input' }, 400);
     if (!(await userExists(c.env.DB, id))) return c.json({ error: 'not_found' }, 404);
     return saveUploadedAvatar(c, id);
   });
   admin.delete('/people/:id/avatar', async (c) => {
+    if (isDemoMode(c.env)) return c.json({ error: 'demo_uploads_disabled' }, 403);
     const id = parseId(c.req.param('id'));
     if (id === null) return c.json({ error: 'invalid_input' }, 400);
     await deleteAvatar(c.env.DB, id);

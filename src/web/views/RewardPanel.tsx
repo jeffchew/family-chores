@@ -61,6 +61,8 @@ interface Props {
   reward: Reward | null;
   // Active kids, so a parent or a deactivated kid can never be picked.
   kids: Person[];
+  // When true, photo uploads are disabled (ADR 0037). Icons still work normally.
+  isDemo?: boolean;
   onClose: () => void;
   // Edit mode only. Asks the list to archive this reward (it closes the panel and confirms).
   onArchive: () => void;
@@ -76,6 +78,9 @@ function messageFor(err: unknown): string {
     if (err.code === 'too_large')
       return 'That photo is too large. Try cropping tighter or another image.';
     if (err.code === 'unsupported_type') return 'Please choose a JPEG, PNG, or WebP image.';
+    if (err.code === 'demo_uploads_disabled') {
+      return 'Photo uploads are disabled in demo mode.';
+    }
   }
   return 'Could not save that reward. Check the name and price.';
 }
@@ -101,7 +106,7 @@ function imageFromDataTransfer(dt: DataTransfer | null): File | null {
 }
 
 /** Side panel with the whole reward form and Save and Cancel buttons. */
-export function RewardPanel({ reward, kids, onClose, onArchive, onSaved }: Props) {
+export function RewardPanel({ reward, kids, isDemo = false, onClose, onArchive, onSaved }: Props) {
   const [title, setTitle] = useState(reward?.title ?? '');
   const [icon, setIcon] = useState<string | null>(reward?.icon ?? null);
   const [sound, setSound] = useState<string | null>(normalizeSoundKey(reward?.sound));
@@ -145,7 +150,7 @@ export function RewardPanel({ reward, kids, onClose, onArchive, onSaved }: Props
   // Panel-wide clipboard paste: pressing Cmd+V / Ctrl+V with a copied image (for example "Copy
   // image" from Amazon) opens the crop modal straight away without blocking normal text paste.
   useEffect(() => {
-    if (croppingFile !== null) return;
+    if (croppingFile !== null || isDemo) return;
     function handleWindowPaste(e: ClipboardEvent) {
       const file = imageFromDataTransfer(e.clipboardData);
       if (!file) return;
@@ -154,7 +159,7 @@ export function RewardPanel({ reward, kids, onClose, onArchive, onSaved }: Props
     }
     window.addEventListener('paste', handleWindowPaste);
     return () => window.removeEventListener('paste', handleWindowPaste);
-  }, [croppingFile, pickPhotoFile]);
+  }, [croppingFile, isDemo, pickPhotoFile]);
 
   const canReadClipboard =
     typeof navigator !== 'undefined' && typeof navigator.clipboard?.read === 'function';
@@ -300,106 +305,116 @@ export function RewardPanel({ reward, kids, onClose, onArchive, onSaved }: Props
             onChange={(e) => setTitle(e.target.value)}
           />
 
-          {/* Photo upload / drag-and-drop / clipboard paste (ADR 0044). Overrides the Carbon icon. */}
-          <fieldset className="chip-group">
-            <legend className="cds--label">Photo (optional)</legend>
-            {photoError && (
-              <InlineNotification
-                className="reward-photo-error"
-                kind="error"
-                lowContrast
-                hideCloseButton
-                title={photoError}
-              />
-            )}
-            <div
-              className={`reward-photo-box${dragging ? ' reward-photo-box--dragging' : ''}`}
-              onDragOver={handleDragOver}
-              onDragLeave={handleDragLeave}
-              onDrop={handleDrop}
-            >
-              <input
-                ref={fileInputRef}
-                id="reward-photo-file"
-                className="avatar-file-input"
-                type="file"
-                accept="image/jpeg,image/png,image/webp"
-                tabIndex={-1}
-                aria-hidden="true"
-                onChange={(e) => {
-                  const file = e.target.files?.[0];
-                  e.target.value = '';
-                  if (file) pickPhotoFile(file);
-                }}
-              />
-              {hasPhoto ? (
-                <div className="reward-photo-current">
-                  <span className="reward-media reward-media-size-lg">
-                    <img className="reward-media-img" src={activePhotoUrl} alt="Reward preview" />
-                  </span>
-                  <div className="reward-photo-actions">
-                    <Button
-                      kind="tertiary"
-                      size="sm"
-                      renderIcon={Upload}
-                      onClick={() => fileInputRef.current?.click()}
-                    >
-                      Replace photo
-                    </Button>
-                    {canReadClipboard && (
-                      <Button
-                        kind="tertiary"
-                        size="sm"
-                        renderIcon={Paste}
-                        onClick={() => void pasteFromClipboard()}
-                      >
-                        Paste image
-                      </Button>
-                    )}
-                    <Button
-                      kind="ghost"
-                      size="sm"
-                      renderIcon={TrashCan}
-                      onClick={() => {
-                        setPendingBlob(null);
-                        setRemoveExistingPhoto(true);
-                        setPhotoError(null);
-                      }}
-                    >
-                      Remove photo
-                    </Button>
-                  </div>
-                </div>
-              ) : (
-                <div className="reward-photo-empty">
-                  <p className="chore-meta">
-                    Upload a photo, drag one here, or paste a copied image (Ctrl+V / Cmd+V).
-                    Replaces the icon in the shop.
-                  </p>
-                  <div className="reward-photo-actions">
-                    <Button
-                      kind="tertiary"
-                      size="sm"
-                      renderIcon={Upload}
-                      onClick={() => fileInputRef.current?.click()}
-                    >
-                      Upload photo
-                    </Button>
-                    {canReadClipboard && (
-                      <Button
-                        kind="tertiary"
-                        size="sm"
-                        renderIcon={Paste}
-                        onClick={() => void pasteFromClipboard()}
-                      >
-                        Paste image
-                      </Button>
-                    )}
-                  </div>
-                </div>
+          {/* Photo upload / drag-and-drop / clipboard paste (ADR 0044). Disabled in demo mode (ADR 0037). */}
+          {isDemo ? (
+            <InlineNotification
+              kind="info"
+              lowContrast
+              hideCloseButton
+              title="Photo uploads are disabled in demo mode."
+              subtitle="Choose a Carbon icon below instead."
+            />
+          ) : (
+            <fieldset className="chip-group">
+              <legend className="cds--label">Photo (optional)</legend>
+              {photoError && (
+                <InlineNotification
+                  className="reward-photo-error"
+                  kind="error"
+                  lowContrast
+                  hideCloseButton
+                  title={photoError}
+                />
               )}
-            </div>
-          </fieldset>
+              <div
+                className={`reward-photo-box${dragging ? ' reward-photo-box--dragging' : ''}`}
+                onDragOver={handleDragOver}
+                onDragLeave={handleDragLeave}
+                onDrop={handleDrop}
+              >
+                <input
+                  ref={fileInputRef}
+                  id="reward-photo-file"
+                  className="avatar-file-input"
+                  type="file"
+                  accept="image/jpeg,image/png,image/webp"
+                  tabIndex={-1}
+                  aria-hidden="true"
+                  onChange={(e) => {
+                    const file = e.target.files?.[0];
+                    e.target.value = '';
+                    if (file) pickPhotoFile(file);
+                  }}
+                />
+                {hasPhoto ? (
+                  <div className="reward-photo-current">
+                    <span className="reward-media reward-media-size-lg">
+                      <img className="reward-media-img" src={activePhotoUrl} alt="Reward preview" />
+                    </span>
+                    <div className="reward-photo-actions">
+                      <Button
+                        kind="tertiary"
+                        size="sm"
+                        renderIcon={Upload}
+                        onClick={() => fileInputRef.current?.click()}
+                      >
+                        Replace photo
+                      </Button>
+                      {canReadClipboard && (
+                        <Button
+                          kind="tertiary"
+                          size="sm"
+                          renderIcon={Paste}
+                          onClick={() => void pasteFromClipboard()}
+                        >
+                          Paste image
+                        </Button>
+                      )}
+                      <Button
+                        kind="ghost"
+                        size="sm"
+                        renderIcon={TrashCan}
+                        onClick={() => {
+                          setPendingBlob(null);
+                          setRemoveExistingPhoto(true);
+                          setPhotoError(null);
+                        }}
+                      >
+                        Remove photo
+                      </Button>
+                    </div>
+                  </div>
+                ) : (
+                  <div className="reward-photo-empty">
+                    <p className="chore-meta">
+                      Upload a photo, drag one here, or paste a copied image (Ctrl+V / Cmd+V).
+                      Replaces the icon in the shop.
+                    </p>
+                    <div className="reward-photo-actions">
+                      <Button
+                        kind="tertiary"
+                        size="sm"
+                        renderIcon={Upload}
+                        onClick={() => fileInputRef.current?.click()}
+                      >
+                        Upload photo
+                      </Button>
+                      {canReadClipboard && (
+                        <Button
+                          kind="tertiary"
+                          size="sm"
+                          renderIcon={Paste}
+                          onClick={() => void pasteFromClipboard()}
+                        >
+                          Paste image
+                        </Button>
+                      )}
+                    </div>
+                  </div>
+                )}
+              </div>
+            </fieldset>
+          )}
 
           <IconPicker value={icon} onChange={setIcon} />
 

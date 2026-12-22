@@ -8,6 +8,7 @@ import { getCookie, setCookie } from 'hono/cookie';
 import type { AppContext } from './bindings';
 import type { Role } from './actor';
 import { sha256Hex } from './crypto';
+import { isDemoMode } from './demo';
 import { pruneOldExpiredOccurrences } from './repositories/choreOccurrences';
 import { AUTH_RATE_WINDOW_SECONDS, pruneExpiredChallenges } from './repositories/loginChallenges';
 import { findSessionForRequest, pruneStaleSessions, touchSession } from './repositories/sessions';
@@ -88,7 +89,9 @@ export const requireSession = createMiddleware<AppContext>(async (c, next) => {
 
   // Rolling expiry: only run the D1 UPDATE when the session has not been touched within
   // TOUCH_GAP_SECONDS, avoiding a redundant sequential write round-trip on ~99% of requests.
+  // Demo sessions are 24-hour non-rolling (ADR 0037), so they never roll forward.
   if (
+    !isDemoMode(c.env) &&
     session.lastSeenAt <= now - TOUCH_GAP_SECONDS &&
     (await touchSession(c.env.DB, idHash, now, now + SESSION_TTL_SECONDS, TOUCH_GAP_SECONDS))
   ) {

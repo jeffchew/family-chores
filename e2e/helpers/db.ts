@@ -9,10 +9,13 @@ import { createHash, randomBytes } from 'node:crypto';
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
+import { buildDemoBaselineSql } from '../../scripts/demo-baseline.js';
 
 const E2E_STATE_DIR = resolve('.wrangler/e2e-state');
+const E2E_DEMO_STATE_DIR = resolve('.wrangler/e2e-demo-state');
 const E2E_LOG_FILE = join(E2E_STATE_DIR, 'server.log');
 const D1_DIR = join(E2E_STATE_DIR, 'v3', 'd1', 'miniflare-D1DatabaseObject');
+const DEMO_D1_DIR = join(E2E_DEMO_STATE_DIR, 'v3', 'd1', 'miniflare-D1DatabaseObject');
 // Matches SESSION_TTL_SECONDS in src/worker/middleware.ts (90 days).
 const SESSION_TTL_SECONDS = 90 * 24 * 60 * 60;
 
@@ -41,23 +44,23 @@ export interface SessionCookie {
   sameSite: 'Strict';
 }
 
-// Finds the single D1 SQLite file created by Wrangler under `.wrangler/e2e-state`.
-function findD1SqlitePath(): string {
-  if (!existsSync(D1_DIR)) {
-    throw new Error(`E2E D1 directory not found: ${D1_DIR}. Is scripts/e2e-server.js running?`);
+// Finds the single D1 SQLite file created by Wrangler under the given D1 persistence dir.
+function findD1SqlitePath(d1Dir: string = D1_DIR): string {
+  if (!existsSync(d1Dir)) {
+    throw new Error(`E2E D1 directory not found: ${d1Dir}. Is scripts/e2e-server.js running?`);
   }
-  const candidate = readdirSync(D1_DIR).find(
+  const candidate = readdirSync(d1Dir).find(
     (file) => file.endsWith('.sqlite') && file !== 'metadata.sqlite',
   );
   if (!candidate) {
-    throw new Error(`No D1 .sqlite database found in ${D1_DIR}`);
+    throw new Error(`No D1 .sqlite database found in ${d1Dir}`);
   }
-  return join(D1_DIR, candidate);
+  return join(d1Dir, candidate);
 }
 
 // Opens the local E2E SQLite database, runs `fn`, and always closes the handle cleanly.
-function withDb<T>(fn: (db: DatabaseSync) => T): T {
-  const db = new DatabaseSync(findD1SqlitePath());
+function withDb<T>(fn: (db: DatabaseSync) => T, d1Dir: string = D1_DIR): T {
+  const db = new DatabaseSync(findD1SqlitePath(d1Dir));
   try {
     db.exec('PRAGMA foreign_keys = ON;');
     db.exec('PRAGMA busy_timeout = 5000;');
@@ -65,6 +68,21 @@ function withDb<T>(fn: (db: DatabaseSync) => T): T {
   } finally {
     db.close();
   }
+}
+
+/** Resets the isolated local demo E2E database to the date-anchored demo baseline (ADR 0037). */
+export function resetDemoHousehold(): void {
+  const { sql } = buildDemoBaselineSql();
+  withDb((db) => {
+    db.exec('BEGIN');
+    try {
+      db.exec(sql);
+      db.exec('COMMIT');
+    } catch (err) {
+      db.exec('ROLLBACK');
+      throw err;
+    }
+  }, DEMO_D1_DIR);
 }
 
 /** Custom synthetic names/emails for resetHousehold (used by screenshot capture). */

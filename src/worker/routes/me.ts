@@ -5,9 +5,12 @@
 // sibling's data. Any signed-in person, parent or kid, may call these. They are mounted behind
 // requireSession in src/worker/index.ts.
 import { Hono } from 'hono';
-import { deleteCookie } from 'hono/cookie';
+import { deleteCookie, setCookie } from 'hono/cookie';
 import type { AppContext } from '../bindings';
 import { MAX_TIER_LABEL_LENGTH } from '../choreTiers';
+import { randomToken, sha256Hex } from '../crypto';
+import { DEMO_PERSONAS, DEMO_SESSION_TTL_SECONDS, isDemoMode, parseDemoPersona } from '../demo';
+import { deviceLabel } from '../deviceLabel';
 import { nowSeconds, SESSION_COOKIE } from '../middleware';
 import { notifyChoreSubmitted, runPushInBackground } from '../notify';
 import { silentPushSender, type PushSender } from '../push';
@@ -30,7 +33,13 @@ import { getKidBalanceWithInvestments, listKidInvestments } from '../repositorie
 import { getKidSavingsSummary } from '../repositories/savings';
 import { deletePushTokensForSession, upsertPushToken } from '../repositories/pushTokens';
 import { cancelRedemption } from '../repositories/redemptions';
-import { listSessionsForUser, revokeSession } from '../repositories/sessions';
+import {
+  insertSession,
+  listSessionsForUser,
+  pruneStaleSessions,
+  revokeSession,
+} from '../repositories/sessions';
+import { findActiveUserByEmail } from '../repositories/users';
 import { cancelTransfer, listTransferRecipients } from '../repositories/transfers';
 import { deleteAvatar, getAvatarVersion } from '../repositories/avatars';
 import { kidCanViewRewardImage } from '../repositories/rewardImages';
@@ -96,19 +105,65 @@ export function createMeRoutes(push: PushSender = silentPushSender): Hono<AppCon
   // timeZone lets the browser format dates in the same household zone the Worker enforces.
   me.get('/', async (c) => {
     const { id, role, displayName } = c.get('actor');
+    const demo = isDemoMode(c.env);
+    const demoPersona = demo
+      ? DEMO_PERSONAS.find((p) => p.role === role && p.displayName === displayName)?.key
+      : undefined;
     return c.json({
       id,
       role,
       displayName,
       avatarVersion: await getAvatarVersion(c.env.DB, id),
       timeZone: getTimeZone(),
+      ...(demo ? { isDemo: true, ...(demoPersona ? { demoPersona } : {}) } : {}),
+    });
+  });
+
+  // Instant persona switch for demo mode (ADR 0037). Returns 404 outside demo mode.
+  me.post('/demo-switch', async (c) => {
+    if (!isDemoMode(c.env)) return c.json({ error: 'not_found' }, 404);
+    const body: unknown = await c.req.json().catch(() => null);
+    const input =
+      typeof body === 'object' && body !== null ? (body as Record<string, unknown>) : {};
+    const persona = parseDemoPersona(input.persona);
+    if (!persona) return c.json({ error: 'invalid_input' }, 400);
+
+    const user = await findActiveUserByEmail(c.env.DB, persona.email);
+    if (!user) return c.json({ error: 'demo_unavailable' }, 503);
+
+    const now = nowSeconds();
+    const token = randomToken();
+    await revokeSession(c.env.DB, c.get('actor').id, c.get('sessionHash'), now);
+    await insertSession(c.env.DB, {
+      idHash: await sha256Hex(token),
+      userId: user.id,
+      deviceLabel: deviceLabel(c.req.header('User-Agent') ?? null),
+      now,
+      expiresAt: now + DEMO_SESSION_TTL_SECONDS,
+    });
+    c.executionCtx.waitUntil(
+      pruneStaleSessions(c.env.DB, now).catch((err) => console.error('session prune failed', err)),
+    );
+    setCookie(c, SESSION_COOKIE, token, {
+      httpOnly: true,
+      sameSite: 'Strict',
+      maxAge: DEMO_SESSION_TTL_SECONDS,
+      prefix: 'host',
+    });
+    return c.json({
+      ok: true,
+      user: { id: user.id, displayName: user.displayName, role: user.role },
     });
   });
 
   // My profile picture (ADR 0026). Parent and kid alike: everyone has one of their own.
   me.get('/avatar', (c) => sendAvatar(c, c.get('actor').id));
-  me.put('/avatar', (c) => saveUploadedAvatar(c, c.get('actor').id));
+  me.put('/avatar', (c) => {
+    if (isDemoMode(c.env)) return c.json({ error: 'demo_uploads_disabled' }, 403);
+    return saveUploadedAvatar(c, c.get('actor').id);
+  });
   me.delete('/avatar', async (c) => {
+    if (isDemoMode(c.env)) return c.json({ error: 'demo_uploads_disabled' }, 403);
     await deleteAvatar(c.env.DB, c.get('actor').id);
     return c.json({ ok: true });
   });

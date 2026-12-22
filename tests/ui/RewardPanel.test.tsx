@@ -177,4 +177,32 @@ describe('RewardPanel photo upload, clipboard paste, and removal', () => {
     expect(mocks.uploadRewardImage).not.toHaveBeenCalled();
     expect(onSaved).toHaveBeenCalledTimes(1);
   });
+
+  it('hides photo upload controls in demo mode while still saving normal rewards', async () => {
+    const u = userEvent.setup();
+    const onSaved = vi.fn();
+    mocks.api.mockResolvedValue({ id: 99 });
+
+    render(
+      <RewardPanel
+        reward={null}
+        kids={[maya]}
+        isDemo
+        onClose={vi.fn()}
+        onArchive={vi.fn()}
+        onSaved={onSaved}
+      />,
+    );
+
+    expect(screen.getByText('Photo uploads are disabled in demo mode.')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Upload photo' })).toBeNull();
+
+    await u.type(screen.getByLabelText('Name'), 'Board game night');
+    await u.type(screen.getByLabelText('Custom price in dollars'), '4.00');
+    await u.click(screen.getByRole('button', { name: 'Maya' }));
+    await u.click(screen.getByRole('button', { name: 'Save' }));
+
+    await waitFor(() => expect(onSaved).toHaveBeenCalledTimes(1));
+    expect(mocks.uploadRewardImage).not.toHaveBeenCalled();
+  });
 });

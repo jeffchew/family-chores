@@ -28,6 +28,8 @@
     "diagnostics": "node scripts/diagnostics-snapshot.js",
     "usage": "node scripts/check-usage.js",
     "seed:local": "node scripts/seed-local.js",
+    "seed:demo:local": "node scripts/demo-reset.js --local --bootstrap",
+    "demo:reset": "node scripts/demo-reset.js",
     "bootstrap:parent": "node scripts/bootstrap-parent.js",
     "android:configure": "node scripts/configure-android.js"
   },

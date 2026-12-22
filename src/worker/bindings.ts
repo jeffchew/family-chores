@@ -45,6 +45,12 @@ export type AppEnv = Omit<
   // (`GET /api/diagnostics/snapshot`). Optional; when unset, the endpoint always answers 401.
   // Set in production with: npx wrangler secret put DIAGNOSTICS_TOKEN --env production --config wrangler.toml
   DIAGNOSTICS_TOKEN?: string;
+  // Feature flag enabling public demo mode (ADR 0037). Default unset / "false".
+  // Set to "true" only in a dedicated demo deployment's wrangler.toml [vars].
+  DEMO_MODE?: string;
+  // Optional invite-only gate for demo mode (`POST /api/auth/demo`). When set via
+  // `wrangler secret put DEMO_ACCESS_CODE`, visitors must enter this code before signing in.
+  DEMO_ACCESS_CODE?: string;
 };
 
 // The Hono type parameter used by every route group. `Variables` is what middleware puts on the

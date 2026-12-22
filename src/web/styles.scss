@@ -542,6 +542,79 @@ body {
   /* stylelint-enable selector-class-pattern */
 }
 
+// Demo mode banner & persona switcher (ADR 0037). Matches .preview-banner layout with a subtle
+// Carbon layer background and compact popover switcher that works cleanly on mobile and desktop.
+.demo-banner-wrap {
+  margin-block-end: $spacing-05;
+}
+
+.demo-banner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: $spacing-03 $spacing-05;
+  padding: $spacing-03 $spacing-05;
+  border-inline-start: 3px solid var(--cds-support-info);
+  background: var(--cds-layer-01);
+}
+
+.demo-banner-copy {
+  @include type-style('body-compact-01');
+
+  display: flex;
+  flex: 1 1 16rem;
+  align-items: center;
+  gap: $spacing-03;
+  min-inline-size: 0;
+  color: var(--cds-text-primary);
+}
+
+.demo-banner-loading {
+  inline-size: auto;
+}
+
+.demo-switcher-panel {
+  min-inline-size: 14rem;
+  padding: $spacing-03 0;
+  background: var(--cds-layer-01);
+}
+
+.demo-switcher-heading {
+  @include type-style('label-01');
+
+  padding: $spacing-02 $spacing-05 $spacing-03;
+  color: var(--cds-text-secondary);
+}
+
+.demo-switcher-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: $spacing-03;
+
+  &:disabled {
+    color: var(--cds-text-disabled);
+    cursor: default;
+  }
+}
+
+// Demo sign-in persona cards (ADR 0037).
+.demo-signin {
+  max-inline-size: 36rem;
+}
+
+.demo-signin-subtitle {
+  @include type-style('body-compact-01');
+
+  margin-block-start: $spacing-03;
+  color: var(--cds-text-secondary);
+}
+
+.demo-persona-card {
+  inline-size: 100%;
+}
+
 // "Viewing as <kid>" strip with the Exit button (KidScreens.tsx). The Exit button stays at the far
 // end on a phone; it is the text that wraps onto a second line when it does not fit.
 // Uses a Carbon layer color so it stands out from the page without a custom color.

@@ -74,15 +74,25 @@ export function MySettings({
         <>
           <div className="avatar-setting">
             <Avatar person={me} own size="xl" />
-            <div className="avatar-setting-actions">
-              <AvatarPicker
-                idPrefix="my-avatar"
-                hasPicture={me.avatarVersion !== null}
-                onFile={(file) => editor.choose(file, '/api/me/avatar')}
-                onRemove={() => void editor.remove('/api/me/avatar')}
-              />
-            </div>
+            {!me.isDemo && (
+              <div className="avatar-setting-actions">
+                <AvatarPicker
+                  idPrefix="my-avatar"
+                  hasPicture={me.avatarVersion !== null}
+                  onFile={(file) => editor.choose(file, '/api/me/avatar')}
+                  onRemove={() => void editor.remove('/api/me/avatar')}
+                />
+              </div>
+            )}
           </div>
+          {me.isDemo && (
+            <InlineNotification
+              kind="info"
+              lowContrast
+              hideCloseButton
+              title="Profile image uploads are disabled in demo mode."
+            />
+          )}
           {editor.error && (
             <InlineNotification kind="error" lowContrast hideCloseButton title={editor.error} />
           )}

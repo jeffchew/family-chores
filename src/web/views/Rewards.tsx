@@ -27,7 +27,7 @@ import { RewardPanel } from './RewardPanel';
 type PanelState = null | 'new' | Reward;
 
 /** Searchable reward list with Add, Edit, Archive and one shop switch per kid. */
-export function Rewards() {
+export function Rewards({ isDemo = false }: { isDemo?: boolean }) {
   const [rewards, setRewards] = useState<Reward[] | null>(null);
   const [shops, setShops] = useState<KidShop[]>([]);
   const [kids, setKids] = useState<Person[]>([]);
@@ -244,6 +244,7 @@ export function Rewards() {
           key={panel === 'new' ? 'new' : panel.id}
           reward={panel === 'new' ? null : panel}
           kids={kids}
+          isDemo={isDemo}
           onClose={() => setPanel(null)}
           // Close the panel first, then ask "are you sure", so the two layers never stack.
           onArchive={() => {

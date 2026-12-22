@@ -41,8 +41,10 @@ import {
   isServedFromCache,
   onServedFromCacheChange,
   setCurrentUser,
+  type DemoPersonaKey,
   type Me,
 } from './api';
+import { DemoBanner } from './DemoBanner';
 import { setHouseholdTimeZone } from './format';
 import { clearReads } from './offlineStore';
 import { clearRefusals, syncQueue } from './offlineSync';
@@ -184,6 +186,10 @@ export function App() {
   // already closed and silent failure would leave the person stuck without explanation.
   const [signOutError, setSignOutError] = useState<string | null>(null);
   const signingOut = useRef(false);
+  // Demo persona switch state (ADR 0037). Only active when me.isDemo is true.
+  const [switchingDemo, setSwitchingDemo] = useState(false);
+  const [demoSwitchError, setDemoSwitchError] = useState<string | null>(null);
+  const switchingDemoRef = useRef(false);
   // Which page is open. A kid's page is 'home' or 'mySettings'.
   const [page, setPage] = useState<Page>('home');
   // Optional kid filter when jumping from ParentHome ("View history") to History & ledger.
@@ -426,6 +432,38 @@ export function App() {
     setPage('history');
   }
 
+  // Instant demo persona switch (ADR 0037). Swaps the session cookie on the server, wipes local
+  // IndexedDB and image caches, resets shell navigation to Home, and loads the new persona.
+  async function switchDemoUser(persona: DemoPersonaKey) {
+    if (switchingDemoRef.current) return;
+    switchingDemoRef.current = true;
+    setSwitchingDemo(true);
+    setDemoSwitchError(null);
+    try {
+      await api('POST', '/api/me/demo-switch', { persona });
+      await clearLocalSessionData();
+      const nextMe = await api<Me>('GET', '/api/me');
+      setSignOutError(null);
+      setChatOpen(false);
+      setChatPrompt(null);
+      setInsightsOpen(false);
+      setHistoryKidId(undefined);
+      setPreviewKid(null);
+      setPage('home');
+      setKidView('home');
+      signedIn(nextMe);
+    } catch (e: unknown) {
+      setDemoSwitchError(
+        !navigator.onLine || isOutage(e)
+          ? 'You need a connection to switch demo users. Reconnect and try again.'
+          : 'Something went wrong. Try again.',
+      );
+    } finally {
+      switchingDemoRef.current = false;
+      setSwitchingDemo(false);
+    }
+  }
+
   // Ends the session on the server, then shows sign-in. The screen only resets after the server
   // confirms (or returns 401 because the session already ended), because clearing the UI while the
   // cookie is still valid would look signed out when it is not. Saved answers, refusals and cached
@@ -471,7 +509,7 @@ export function App() {
           <InlineLoading description="Loading" />
         </main>
       )}
-      {me === null && <SignIn onSignedIn={signedIn} />}
+      {me === null && <SignIn onSignedIn={signedIn} onBeforeDemoSignIn={clearLocalSessionData} />}
       {me && (
         <HeaderContainer
           render={({ isSideNavExpanded, onClickSideNavExpand }) => {
@@ -575,6 +613,15 @@ export function App() {
                   </SideNav>
                 )}
                 <Content id="main-content" className={isParent ? 'has-side-nav' : undefined}>
+                  {me.isDemo && (
+                    <DemoBanner
+                      me={me}
+                      switching={switchingDemo}
+                      error={demoSwitchError}
+                      onSwitch={(persona) => void switchDemoUser(persona)}
+                      onDismissError={() => setDemoSwitchError(null)}
+                    />
+                  )}
                   {(offline || fromCache) && (
                     <InlineNotification
                       className="offline-notice"
@@ -719,7 +766,7 @@ export function App() {
                       onBack={() => openPage('home')}
                     >
                       <Suspense fallback={<InlineLoading description="Loading rewards" />}>
-                        <Rewards />
+                        <Rewards isDemo={Boolean(me.isDemo)} />
                       </Suspense>
                     </LazyViewErrorBoundary>
                   ) : page === 'challenges' ? (
@@ -743,7 +790,7 @@ export function App() {
                       onBack={() => openPage('home')}
                     >
                       <Suspense fallback={<InlineLoading description="Loading people" />}>
-                        <People meId={me.id} />
+                        <People meId={me.id} isDemo={Boolean(me.isDemo)} />
                       </Suspense>
                     </LazyViewErrorBoundary>
                   ) : page === 'appSettings' ? (

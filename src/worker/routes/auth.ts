@@ -11,6 +11,14 @@ import type { AppContext } from '../bindings';
 import { nowSeconds, SESSION_COOKIE, SESSION_TTL_SECONDS } from '../middleware';
 import { deviceLabel } from '../deviceLabel';
 import { generateCode, hmacHex, randomToken, sha256Hex, timingSafeEqual } from '../crypto';
+import {
+  DEMO_SESSION_TTL_SECONDS,
+  isDemoMode,
+  parseDemoPersona,
+  publicDemoPersonas,
+  requiresDemoAccessCode,
+  verifyDemoAccessCode,
+} from '../demo';
 import type { Mailer } from '../mailer';
 import {
   AUTH_RATE_WINDOW_SECONDS,
@@ -31,6 +39,7 @@ const RATE_WINDOW_SECONDS = AUTH_RATE_WINDOW_SECONDS;
 const MAX_REQUESTS_PER_EMAIL = 5;
 const MAX_REQUESTS_PER_IP = 20;
 const MAX_VERIFY_ATTEMPTS_PER_IP = 30;
+const MAX_DEMO_ATTEMPTS_PER_IP = 30;
 
 // Normal-looking email: something@something, no spaces, at most 254 characters (the SMTP limit).
 // Deliberately loose. Whether the address really works is proven by the code arriving.
@@ -97,8 +106,80 @@ function codeHmac(secret: string, email: string, code: string): Promise<string> 
 export function createAuthRoutes(mailer: Mailer): Hono<AppContext> {
   const auth = new Hono<AppContext>();
 
-  // Step 1: ask for a code.
+  // Tells the sign-in screen whether demo mode is active and whether an access code is required
+  // (ADR 0037). Returns `{ demoMode: false, requiresCode: false, personas: [] }` on normal deploys.
+  auth.get('/mode', (c) => {
+    const demoMode = isDemoMode(c.env);
+    return c.json({
+      demoMode,
+      requiresCode: demoMode && requiresDemoAccessCode(c.env),
+      personas: demoMode ? publicDemoPersonas() : [],
+    });
+  });
+
+  // One-click demo persona sign-in (ADR 0037). Disabled (404) unless DEMO_MODE = "true".
+  auth.post('/demo', async (c) => {
+    if (!isDemoMode(c.env)) return c.json({ error: 'not_found' }, 404);
+    const secret = c.env.AUTH_SECRET;
+    if (!secret) throw new Error('AUTH_SECRET is not set');
+
+    const now = nowSeconds();
+    const clientIp = readClientIp(c.req.header('CF-Connecting-IP'));
+    if (clientIp) {
+      const ipHash = await hmacHex(secret, `demo-ip:${clientIp}`);
+      const windowStart = Math.floor(now / RATE_WINDOW_SECONDS) * RATE_WINDOW_SECONDS;
+      const allowed = await recordVerifyAttempt(
+        c.env.DB,
+        ipHash,
+        windowStart,
+        MAX_DEMO_ATTEMPTS_PER_IP,
+      );
+      if (!allowed) return c.json({ error: 'too_many_requests' }, 429);
+    }
+
+    const body: unknown = await c.req.json().catch(() => null);
+    const input =
+      typeof body === 'object' && body !== null ? (body as Record<string, unknown>) : {};
+    const persona = parseDemoPersona(input.persona);
+    if (!persona) return c.json({ error: 'invalid_input' }, 400);
+
+    if (!(await verifyDemoAccessCode(c.env, input.code))) {
+      return c.json({ error: 'invalid_code' }, 401);
+    }
+
+    const user = await findActiveUserByEmail(c.env.DB, persona.email);
+    if (!user) return c.json({ error: 'demo_unavailable' }, 503);
+
+    const token = randomToken();
+    await insertSession(c.env.DB, {
+      idHash: await sha256Hex(token),
+      userId: user.id,
+      deviceLabel: deviceLabel(c.req.header('User-Agent') ?? null),
+      now,
+      expiresAt: now + DEMO_SESSION_TTL_SECONDS,
+    });
+    c.executionCtx.waitUntil(
+      Promise.all([
+        pruneStaleSessions(c.env.DB, now).catch((err) =>
+          console.error('session prune failed', err),
+        ),
+        pruneExpiredChallenges(c.env.DB, now, RATE_WINDOW_SECONDS).catch((err) =>
+          console.error('login challenge prune failed', err),
+        ),
+      ]),
+    );
+    setCookie(c, SESSION_COOKIE, token, {
+      httpOnly: true,
+      sameSite: 'Strict',
+      maxAge: DEMO_SESSION_TTL_SECONDS,
+      prefix: 'host',
+    });
+    return c.json({ ok: true, user: { displayName: user.displayName, role: user.role } });
+  });
+
+  // Step 1: ask for a code. Disabled in demo mode (ADR 0037).
   auth.post('/request', async (c) => {
+    if (isDemoMode(c.env)) return c.json({ error: 'not_found' }, 404);
     // Without a secret the code hashes would be trivially guessable, so refuse to run at all.
     const secret = c.env.AUTH_SECRET;
     if (!secret) throw new Error('AUTH_SECRET is not set');
@@ -150,8 +231,9 @@ export function createAuthRoutes(mailer: Mailer): Hono<AppContext> {
     return c.json({ ok: true });
   });
 
-  // Step 2: prove you have the code, get a session.
+  // Step 2: prove you have the code, get a session. Disabled in demo mode (ADR 0037).
   auth.post('/verify', async (c) => {
+    if (isDemoMode(c.env)) return c.json({ error: 'not_found' }, 404);
     const secret = c.env.AUTH_SECRET;
     if (!secret) throw new Error('AUTH_SECRET is not set');
 

@@ -34,6 +34,7 @@ Single household. There is no multi-household support in v1.
 - A successful sign-in creates a session that lasts about 90 days (rolling) on that device.
 - Parents add a user by email. The sign-in screen never reveals whether an email is registered.
 - Parents can see and revoke a user's sessions (devices).
+- **Optional demo mode**: when the Worker var `DEMO_MODE = "true"` is set on a dedicated demo deployment, email-code sign-in is disabled (`404`) and replaced by one-click sign-in for three fixed synthetic personas (**Alex** Parent, **Maya** Kid, **Leo** Kid) with 24-hour non-rolling sessions, an optional `DEMO_ACCESS_CODE` gate, a persistent demo banner with one-tap persona switching, disabled image uploads (`403 demo_uploads_disabled`), and locked Manage People mutations (`409 demo_protected`). When `DEMO_MODE` is unset or false, all demo routes return `404` and normal household sign-in is unaffected.
 
 ## 5. Domain rules
 

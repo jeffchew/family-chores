@@ -1,0 +1,50 @@
+# Scheduled & manual demo database reset (ADR 0037).
+# Resets the standalone demo D1 database daily to a fresh date-anchored synthetic household and
+# verifies Money Invariants I1–I7. Opt-in via repository variable DEMO_RESET_ENABLED == 'true'
+# so self-hosted household repos cloned from the template never get failing scheduled emails.
+#
+# Required in the demo repository (Settings -> Secrets and variables -> Actions):
+#   secret   CLOUDFLARE_API_TOKEN   D1 Edit token scoped ONLY to the separate demo Cloudflare account
+#   secret   CLOUDFLARE_ACCOUNT_ID  Separate demo Cloudflare account ID
+#   variable DEMO_RESET_ENABLED     'true' to activate the daily cron
+name: demo-reset
+
+on:
+  # Daily at 09:00 UTC (early morning America/New_York).
+  schedule:
+    - cron: '0 9 * * *'
+  # Manual "Run workflow" button in the Actions tab.
+  workflow_dispatch:
+
+concurrency:
+  group: demo-reset
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  reset:
+    # Skip scheduled cron runs unless DEMO_RESET_ENABLED == 'true', while allowing manual
+    # workflow_dispatch runs to fail loudly if secrets or env_kind = 'demo' are missing.
+    if: github.event_name == 'workflow_dispatch' || vars.DEMO_RESET_ENABLED == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - name: Install
+        env:
+          HUSKY: '0'
+          IBM_TELEMETRY_DISABLED: 'true'
+        run: npm ci
+
+      - name: Reset demo D1 database
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          WRANGLER_SEND_METRICS: 'false'
+        run: npm run demo:reset

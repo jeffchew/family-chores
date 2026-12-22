@@ -22,7 +22,7 @@ import { PersonModal } from './PersonModal';
 type Dialog = null | 'add' | Person;
 
 /** Household cards plus the add and edit dialog plus the per-person devices dialog. */
-export function People({ meId }: { meId: number }) {
+export function People({ meId, isDemo = false }: { meId: number; isDemo?: boolean }) {
   const [people, setPeople] = useState<Person[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [dialog, setDialog] = useState<Dialog>(null);
@@ -86,10 +86,22 @@ export function People({ meId }: { meId: number }) {
     <section>
       <div className="section-header">
         <h1>Manage people</h1>
-        <Button kind="primary" size="md" onClick={() => setDialog('add')}>
-          Add a person
-        </Button>
+        {!isDemo && (
+          <Button kind="primary" size="md" onClick={() => setDialog('add')}>
+            Add a person
+          </Button>
+        )}
       </div>
+      {isDemo && (
+        <InlineNotification
+          className="offline-notice"
+          kind="info"
+          lowContrast
+          hideCloseButton
+          title="Demo accounts are protected."
+          subtitle="Adding, editing, and changing profile photos for household members are disabled in demo mode."
+        />
+      )}
       {error || avatars.error ? (
         <InlineNotification
           kind="error"
@@ -110,7 +122,7 @@ export function People({ meId }: { meId: number }) {
               <Card.Body>
                 <div className="person-picture">
                   <Avatar person={p} size="lg" />
-                  {p.id !== meId && (
+                  {!isDemo && p.id !== meId && (
                     <AvatarPicker
                       idPrefix={`person-${p.id}`}
                       size="sm"
@@ -134,7 +146,7 @@ export function People({ meId }: { meId: number }) {
                 </div>
               </Card.Body>
               <Card.Footer>
-                <Button kind="tertiary" size="sm" onClick={() => setDialog(p)}>
+                <Button kind="tertiary" size="sm" disabled={isDemo} onClick={() => setDialog(p)}>
                   Edit
                 </Button>
                 {/* Own devices live under My settings, which marks the current one. The admin
