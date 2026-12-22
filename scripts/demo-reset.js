@@ -9,9 +9,9 @@
 // to verified demo DBs here, never in Worker runtime code or migrations), loads the date-anchored
 // baseline SQL from `scripts/demo-baseline.js`, and verifies Money Invariants I1–I7.
 import { spawnSync } from 'node:child_process';
-import { rmSync, writeFileSync } from 'node:fs';
+import { existsSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join, resolve } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { buildDemoBaselineSql, DEMO_INVARIANTS_SQL } from './demo-baseline.js';
 import { prodDatabaseConfigError, readWranglerConfig } from './wrangler-config.js';
@@ -118,13 +118,24 @@ export function buildTargetArgs(opts, cfg) {
   };
 }
 
+const REPO_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
+const WRANGLER_BIN = join(REPO_ROOT, 'node_modules', 'wrangler', 'bin', 'wrangler.js');
+
 function runWrangler(args, { capture = false } = {}) {
-  const res = spawnSync('npx', ['wrangler', ...args], {
-    stdio: capture ? ['ignore', 'pipe', 'pipe'] : 'inherit',
-    encoding: 'utf8',
-    shell: process.platform === 'win32',
-    env: { ...process.env, CI: 'true' },
-  });
+  // Invoke wrangler's JS entrypoint directly via `process.execPath` with `shell: false` so SQL
+  // strings passed to `--command` are never mangled by Windows `cmd.exe` quoting and `--remote`
+  // `--command --json` returns real SELECT rows (unlike `--file`, which uses bulk import stats).
+  const useNodeBin = existsSync(WRANGLER_BIN);
+  const res = spawnSync(
+    useNodeBin ? process.execPath : 'npx',
+    useNodeBin ? [WRANGLER_BIN, ...args] : ['wrangler', ...args],
+    {
+      stdio: capture ? ['ignore', 'pipe', 'pipe'] : 'inherit',
+      encoding: 'utf8',
+      shell: !useNodeBin && process.platform === 'win32',
+      env: { ...process.env, CI: 'true' },
+    },
+  );
   if (res.status !== 0) {
     if (capture) {
       if (res.stderr) process.stderr.write(res.stderr);
@@ -154,18 +165,25 @@ Options:
 `);
 }
 
-// Executes a SQL string against the target D1 database via a temporary `--file` (avoids Windows
-// `cmd.exe` quoting pitfalls with `--command`).
-function runWranglerSqlFile(targetArgs, sql, { json = false } = {}) {
+// Executes a read-only SELECT query via `--command --json` (returns actual query rows on both
+// local and remote D1, unlike `--remote --file` which runs the bulk importer and returns stats).
+function runWranglerQueryJson(targetArgs, sql) {
+  const oneLine = sql.replace(/\s+/g, ' ').trim();
+  const stdout = runWrangler(['d1', 'execute', ...targetArgs, '--json', '--command', oneLine], {
+    capture: true,
+  });
+  return parseWranglerJsonFirstRow(stdout);
+}
+
+// Executes a multi-statement SQL script via a temporary `--file` (uses D1's fast bulk importer).
+function runWranglerSqlFile(targetArgs, sql) {
   const tmpFile = join(
     tmpdir(),
     `family-chores-demo-${process.pid}-${Date.now()}-${Math.random().toString(36).slice(2)}.sql`,
   );
   try {
     writeFileSync(tmpFile, sql, { encoding: 'utf8', mode: 0o600 });
-    const execArgs = ['d1', 'execute', ...targetArgs, '--file', tmpFile];
-    if (json) execArgs.push('--json');
-    return runWrangler(execArgs, { capture: json });
+    return runWrangler(['d1', 'execute', ...targetArgs, '--file', tmpFile]);
   } finally {
     rmSync(tmpFile, { force: true });
   }
@@ -199,12 +217,10 @@ function main() {
   }
 
   // 2. Verify env_kind = 'demo' safety guard before touching any rows.
-  const guardStdout = runWranglerSqlFile(
+  const guardRow = runWranglerQueryJson(
     target.args,
-    `SELECT (SELECT value FROM app_meta WHERE key = 'env_kind') AS env_kind, (SELECT COUNT(*) FROM users) AS user_count;\n`,
-    { json: true },
+    `SELECT (SELECT value FROM app_meta WHERE key = 'env_kind') AS env_kind, (SELECT COUNT(*) FROM users) AS user_count;`,
   );
-  const guardRow = parseWranglerJsonFirstRow(guardStdout);
   const envKind = guardRow?.env_kind ?? null;
   const userCount = Number(guardRow?.user_count ?? 0);
   const guardError = validateDemoTargetGuard({
@@ -222,8 +238,7 @@ function main() {
   runWranglerSqlFile(target.args, baseline.sql);
 
   // 4. Verify Money Invariants I1–I7 against the newly seeded database.
-  const invStdout = runWranglerSqlFile(target.args, `${DEMO_INVARIANTS_SQL}\n`, { json: true });
-  const invRow = parseWranglerJsonFirstRow(invStdout);
+  const invRow = runWranglerQueryJson(target.args, DEMO_INVARIANTS_SQL);
   const failures = findInvariantFailures(invRow);
   if (failures.length > 0) {
     throw new Error(
