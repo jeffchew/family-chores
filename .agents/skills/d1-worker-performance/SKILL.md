@@ -1,9 +1,10 @@
 ---
 name: d1-worker-performance
 description: >-
-  D1 SQLite indexing, query batching, row-read budgets, and Worker CPU performance guardrails.
-  Use when editing migrations/*.sql, src/worker/repositories/**, src/worker/routes/**,
-  src/worker/middleware.ts, src/worker/recurrence.ts, or src/worker/savings.ts.
+  D1 SQLite indexing, query batching, row-read budgets, Worker CPU performance, and cross-platform
+  Wrangler D1 CLI guardrails. Use when editing migrations/*.sql, src/worker/repositories/**,
+  src/worker/routes/**, src/worker/middleware.ts, src/worker/recurrence.ts, src/worker/savings.ts,
+  or D1 scripts under scripts/*.js.
 ---
 
 # D1 & Worker Performance Guardrails
@@ -28,6 +29,11 @@ Apply these rules whenever adding migrations, writing SQL queries, or editing ho
 
 - **Cache `Intl.DateTimeFormat`:** Never instantiate `new Intl.DateTimeFormat(...)` inside request handlers or per-row loops. Cache instances at module scope (singleton for `America/New_York`, or a `Map<string, Intl.DateTimeFormat>` keyed by timezone).
 - **Parallel independent async work:** Execute independent tool calls (such as multi-tool Gemini turns) and independent I/O with `Promise.all` instead of sequential `await`.
+
+## 4. Cross-Platform Wrangler & D1 CLI Scripts
+
+- **Direct Node entrypoint invocation:** In `scripts/*.js` and CI workflows, avoid invoking `npx wrangler` with `shell: true` (Windows `cmd.exe` mangles SQL quoting). Resolve `node_modules/wrangler/bin/wrangler.js` and run it with `process.execPath` and `shell: false`.
+- **D1 `--command` vs `--file`:** Use `--command "<SQL>" --json` for read-only `SELECT` verification queries so both local and remote D1 return JSON result rows; use `--file <tmpFile.sql>` for multi-statement bulk imports or resets.
 
 ## Verification
 

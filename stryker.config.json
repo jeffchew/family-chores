@@ -12,7 +12,13 @@
     "src/web/views/GoalPane.tsx",
     "src/web/views/GoalSetDialog.tsx",
     "src/web/views/KidHomeGoalCard.tsx",
+    "src/web/views/KidHomeHabitsBanner.tsx",
+    "src/web/views/KidHomeInterestTile.tsx",
+    "src/web/views/MyChores.tsx",
     "src/web/views/AdjustMoneyModal.tsx",
+    "src/web/views/AutoSaveModal.tsx",
+    "src/web/views/SendMoneyModal.tsx",
+    "src/web/views/RequestBonusModal.tsx",
     "src/web/views/SavingsTransferModal.tsx",
     "src/web/views/BuyInvestmentModal.tsx",
     "src/web/views/RedeemInvestmentModal.tsx"

@@ -11,6 +11,6 @@
     // Do not enforce table column alignment style.
     "MD060": false,
   },
-  // handoff.md is a private session note and is gitignored.
-  "ignores": ["**/node_modules/**", "handoff.md", "skills/**"],
+  // handoff.md, skills/, and .bob/ are private local notes/agent folders and are gitignored.
+  "ignores": ["**/node_modules/**", "handoff.md", "skills/**", ".bob/**"],
 }

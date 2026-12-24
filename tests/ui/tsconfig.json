@@ -13,7 +13,7 @@
     "noEmit": true,
     "skipLibCheck": true,
     "isolatedModules": true,
-    "types": []
+    "types": ["vite/client", "vite-plugin-pwa/client"]
   },
   // Imported source files are type-checked through the tests' own imports.
   "include": ["./**/*.ts", "./**/*.tsx"]

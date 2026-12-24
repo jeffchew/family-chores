@@ -5,7 +5,7 @@
 Before implementing or reviewing changes in these areas, load the matching workspace skill under `.agents/skills/`:
 
 - **Worker security, headers, auth, ledger, or chat:** [worker-security-hardening](.agents/skills/worker-security-hardening/SKILL.md)
-- **D1 migrations, repositories, query plans, or Worker CPU:** [d1-worker-performance](.agents/skills/d1-worker-performance/SKILL.md)
+- **D1 migrations, repositories, query plans, Worker CPU, or D1 CLI scripts:** [d1-worker-performance](.agents/skills/d1-worker-performance/SKILL.md)
 - **Frontend UI, styles, assets, Web Vitals, PWA, or Android shell:** [frontend-pwa-web-vitals](.agents/skills/frontend-pwa-web-vitals/SKILL.md)
 - **Feature, UI copy, API, or schema changes (test updates):** [feature-test-updates](.agents/skills/feature-test-updates/SKILL.md)
 

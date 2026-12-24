@@ -15,6 +15,7 @@ Apply these rules whenever modifying web UI, styles, assets, PWA configuration, 
 - **Selective Carbon SCSS only:** Never import the full `@carbon/styles` barrel in `src/web/styles.scss`. Import only the specific `@carbon/styles/scss/components/<component>` modules used in `src/web/**`. When adopting a new Carbon component, add its single component `@use` line (alphabetized) and verify via E2E.
 - **Theme zones & fonts:** Emit only the `g10` and `g100` zones in `@carbon/styles/scss/zone`, and keep `IBM-Plex-Mono: false` and `IBM-Plex-Serif: false` in `@carbon/styles/scss/fonts` unless a feature explicitly needs them.
 - **Carbon tokens & `code_audit`:** Always use Carbon spacing/color/type tokens (no raw hex in SCSS, no inline `style={{ ... }}`), and run `carbon-mcp`'s `code_audit` on all modified `src/web/**` files.
+- **Carbon `g10` light-mode surfaces & `:where()` specificity:** In `g10`, white cards/tiles (`--cds-layer-01`) on `--cds-background` rely on `:where(.app-root.cds--g10)` border/shadow rules (specificity `(0, 1, 0)`) so colored `border-inline-start` accent stripes still win cleanly by source order without `!important`. Keep stacked notification + tile wrappers as flex columns with Carbon `$spacing-*` `gap` so alerts and tiles never collide vertically.
 
 ## 2. Entry Bundle Splitting & Lazy Loading
 
@@ -27,6 +28,9 @@ Apply these rules whenever modifying web UI, styles, assets, PWA configuration, 
 - **Precache full entry boot graph:** Keep `collectEntryBootAssets` in `vite.config.ts` active so every static JS and CSS chunk referenced by `index.html` and its transitive static imports is included in `sw.js`.
 - **Error boundaries on every lazy boundary:** Wrap every `React.lazy` view or modal in `LazyViewErrorBoundary` + `Suspense` so stale post-deploy chunks or offline clicks show a clean recovery UI instead of a blank screen.
 - **In-place refresh:** Never remount `<Content>` via a `key` prop to refresh data. Use `triggerAppRefresh()` and `useAppRefresh` / `usePolling` (`src/web/useStaleRefresh.ts`) so mounted screens refresh in place without losing scroll position, focus, or local UI state.
+- **Avoid redundant child fetches:** Before adding a `useEffect` fetch to an embedded tile or banner, check whether the parent screen (`KidScreens`, `ParentHome`) already fetches that data in its primary balance/dashboard payload and pass it down as props (for example, `KidHomeInterestTile` receives ready interest from `KidScreens`'s `/balance` response instead of polling `/savings`).
+- **Async effect cleanup & preview isolation:** When a view legitimately fetches inside `useEffect`, guard state updates with a `let cancelled = false` cleanup flag instead of suppressing `react-hooks/set-state-in-effect`. When a parent caches balance/header state across previewed kids, track which `previewId` the cached data belongs to so switching kids never flashes another kid's badges or banners.
+- **Mutation hardening & dismissible alerts:** Guard mutation buttons against double-taps with an in-flight flag + `disabled` state; on `409` conflicts (such as `nothing_to_redeem` or `not_pending`), clear stale UI and invoke `onClaimed()` / `onChanged()` so parent payloads refresh; give action/mutation `InlineNotification` alerts an `onClose` handler that clears local state (reserve `hideCloseButton` for persistent offline/load-failure notices).
 
 ## 4. Media, Icons & IndexedDB
 

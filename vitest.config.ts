@@ -43,11 +43,21 @@ export default defineConfig({
       },
       {
         // The JSX transform comes from Vite's built-in esbuild/oxc, so no React plugin is needed.
+        resolve: {
+          alias: {
+            // vite-plugin-pwa makes this module at build time. A stand-in lets UpdatePrompt.tsx load.
+            'virtual:pwa-register/react': fileURLToPath(
+              new URL('./tests/ui/pwaRegisterStub.ts', import.meta.url).href,
+            ),
+          },
+        },
         test: {
           name: 'ui',
           environment: 'happy-dom',
           include: ['tests/ui/**/*.test.tsx'],
           setupFiles: ['./tests/ui/setup.ts'],
+          // user-event typing tests can exceed the 5s default when all 100+ files saturate CPU.
+          testTimeout: 15_000,
         },
       },
     ],
@@ -61,12 +71,12 @@ export default defineConfig({
       reporter: ['text', 'html', 'json-summary'],
       // Git-ignored.
       reportsDirectory: './coverage',
-      // Phase F: Enforce coverage baseline to prevent regressions (docs/test-plan.md F1).
+      // Phase F (raised after #43 covered all src/web views): enforce coverage floor without blocking PRs.
       thresholds: {
-        lines: 55,
-        statements: 53,
-        branches: 40,
-        functions: 35,
+        lines: 88,
+        statements: 85,
+        branches: 78,
+        functions: 83,
       },
     },
   },

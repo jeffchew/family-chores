@@ -41,5 +41,6 @@ test-results/
 # Local session handoff notes (decisions belong in the spec or ADRs)
 handoff.md
 
-# Local agent/IDE skills folder (anchored so .agents/skills/ stays tracked)
+# Local agent/IDE skills and Bob workspace folders (anchored so .agents/skills/ stays tracked)
 /skills/
+.bob/
