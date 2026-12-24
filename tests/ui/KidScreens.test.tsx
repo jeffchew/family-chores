@@ -7,13 +7,23 @@ import { useState } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Me } from '../../src/web/api';
 
+const apiMock = vi.hoisted(() => vi.fn());
+
 vi.mock('../../src/web/api', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../src/web/api')>()),
-  api: vi.fn().mockResolvedValue({ balanceCents: 100 }),
+  api: apiMock,
 }));
 vi.mock('../../src/web/views/Home', () => ({
-  KidHome: (p: { goalCard?: { onSeeGoal: () => void } }) => (
-    <button onClick={() => p.goalCard?.onSeeGoal()}>see goal</button>
+  KidHome: (p: {
+    goalCard?: { onSeeGoal: () => void };
+    interestReady?: { cents: number; weeksCount: number };
+  }) => (
+    <div>
+      <button onClick={() => p.goalCard?.onSeeGoal()}>see goal</button>
+      {p.interestReady && p.interestReady.cents > 0 && (
+        <span>{`interest ${p.interestReady.cents}w${p.interestReady.weeksCount}`}</span>
+      )}
+    </div>
   ),
 }));
 vi.mock('../../src/web/views/MyChores', () => ({ MyChores: () => <div>chores</div> }));
@@ -34,7 +44,10 @@ function Harness({ theme }: { theme?: 'g10' | 'g100' }) {
   return <KidScreens me={me} view={view} onView={setView} theme={theme} />;
 }
 
-beforeEach(() => vi.clearAllMocks());
+beforeEach(() => {
+  vi.clearAllMocks();
+  apiMock.mockResolvedValue({ balanceCents: 100 });
+});
 
 describe('KidScreens', () => {
   it('opens Investments on the Goal pane when the goal card asks for it', async () => {
@@ -49,5 +62,17 @@ describe('KidScreens', () => {
     render(<Harness theme="g10" />);
     await user.click(screen.getByRole('tab', { name: 'Investments' }));
     expect(await screen.findByText('investments undefined g10')).toBeTruthy();
+  });
+
+  it('forwards ready Savings interest from the balance payload to Home and badges Investments', async () => {
+    apiMock.mockResolvedValue({
+      balanceCents: 100,
+      savingsCents: 25000,
+      savingsInterestReadyCents: 250,
+      savingsInterestReadyWeeks: 2,
+    });
+    render(<Harness theme="g100" />);
+    expect(await screen.findByText('interest 250w2')).toBeTruthy();
+    expect(screen.getByRole('tab', { name: 'Investments (1)' })).toBeTruthy();
   });
 });

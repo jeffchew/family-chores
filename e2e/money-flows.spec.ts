@@ -269,4 +269,63 @@ test.describe('parent adjustments, Savings and Time Vaults', () => {
       await Promise.all([parent.context.close(), kidA.context.close(), kidB.context.close()]);
     }
   });
+
+  test('kid sees and redeems ready weekly Savings interest directly on Home', async ({
+    browser,
+    baseURL,
+    viewport,
+    isMobile,
+    hasTouch,
+  }) => {
+    const url = baseURL ?? 'http://localhost:4173';
+    const { parent: parentUser, kidA: kidAUser, kidB: kidBUser } = resetHousehold();
+    const opts = { baseURL: url, viewport, isMobile, hasTouch };
+    const parent = await openAs(browser, parentUser, opts);
+    const kidA = await openAs(browser, kidAUser, opts);
+    const kidB = await openAs(browser, kidBUser, opts);
+
+    try {
+      await seedBalance(parent.context, url, kidAUser, 10_000);
+      const dep = await kidA.context.request.post('/api/me/savings/deposit', {
+        headers: { Origin: url },
+        data: { amountCents: 10_000, clientId: 'e2e-home-interest-deposit' },
+      });
+      expect(dep.ok(), await dep.text()).toBe(true);
+
+      // Backdate the deposit by 14 days so at least one completed Mon-Sun week earns 1% interest.
+      updateE2eDb((db) => {
+        db.prepare('UPDATE savings_ledger SET created_at = created_at - ? WHERE kid_id = ?').run(
+          14 * ONE_DAY_SECONDS,
+          kidAUser.id,
+        );
+      });
+
+      // 1. Kid A lands on Home and sees both the ready-to-claim tile and the Investments (1) badge.
+      await kidA.page.reload();
+      const banner = kidA.page.locator('.savings-claim-banner');
+      await expect(banner).toBeVisible();
+      await expect(banner).toContainText(/in weekly interest is ready!/);
+      await expect(kidA.page.getByRole('tab', { name: 'Investments (1)' })).toBeVisible();
+      await expectNoA11yViolations(kidA.page, 'Kid Home with ready weekly interest');
+
+      // 2. Sibling Kid B does not see Kid A's interest tile.
+      await kidB.page.reload();
+      await expect(kidB.page.locator('.savings-claim-banner')).toHaveCount(0);
+
+      // 3. Redeeming from Home compounds interest into Savings and clears the Investments badge.
+      await banner.getByRole('button', { name: /^Redeem \$\d+\.\d{2} interest$/ }).click();
+      await expect(
+        kidA.page.getByText(
+          /Redeemed \$\d+\.\d{2} in weekly interest .+ straight into your Savings!/,
+        ),
+      ).toBeVisible();
+      await expect(banner).toHaveCount(0);
+      await expect(kidA.page.getByRole('tab', { name: 'Investments', exact: true })).toBeVisible();
+      await expect(kidA.page.locator('.kid-investing-sub')).toContainText(
+        /Savings: \$10[12]\.\d{2}/,
+      );
+    } finally {
+      await Promise.all([parent.context.close(), kidA.context.close(), kidB.context.close()]);
+    }
+  });
 });

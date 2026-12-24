@@ -77,6 +77,7 @@ import {
 import { AdjustMoneyModal } from './AdjustMoneyModal';
 import { KidHomeGoalCard } from './KidHomeGoalCard';
 import { KidHomeHabitsBanner } from './KidHomeHabitsBanner';
+import { KidHomeInterestTile } from './KidHomeInterestTile';
 import { Avatar } from '../Avatar';
 import type { PreviewKid } from './ViewAsKid';
 import { usePolling } from '../useStaleRefresh';
@@ -440,6 +441,7 @@ export function KidHome({
   refresh = 0,
   onChanged,
   onOpenAchievements,
+  interestReady,
   goalCard,
 }: {
   preview?: PreviewKid;
@@ -447,10 +449,15 @@ export function KidHome({
   kidName: string;
   /** Changes when the screen above wants the list read again (after Send money or Request bonus). */
   refresh?: number;
-  /** Called after the kid cancels a request or claims a habit/badge bonus, refreshing balance. */
+  /** Called after the kid cancels a request or claims a habit/badge/interest bonus, refreshing balance. */
   onChanged?: () => void;
   /** Opens My progress directly to the Achievements tab (ADR 0036). */
   onOpenAchievements?: () => void;
+  /** Unclaimed weekly Savings interest already read by KidScreens (ADR 0035). */
+  interestReady?: {
+    cents: number;
+    weeksCount: number;
+  };
   /**
    * Turns on the weekly goal card (ADR 0041 section 5a) at the top of Home. Left out, no card is
    * shown. `kidKey` says whose "Dismiss" it is, and the handlers move to the screen it points at.
@@ -574,6 +581,18 @@ export function KidHome({
     />
   );
 
+  const interestClaimTile = interestReady && (
+    <KidHomeInterestTile
+      previewId={previewId}
+      unclaimedInterestCents={interestReady.cents}
+      unclaimedWeeksCount={interestReady.weeksCount}
+      onClaimed={() => {
+        setReload((n) => n + 1);
+        onChanged?.();
+      }}
+    />
+  );
+
   const habitsBanner = (
     <KidHomeHabitsBanner
       previewId={previewId}
@@ -591,6 +610,7 @@ export function KidHome({
       <>
         {loadErrorBanner}
         {goalNudgeCard}
+        {interestClaimTile}
         {habitsBanner}
         <p className="chore-empty">All caught up. Nothing new right now.</p>
       </>
@@ -607,6 +627,7 @@ export function KidHome({
     <>
       {loadErrorBanner}
       {goalNudgeCard}
+      {interestClaimTile}
       {habitsBanner}
       {cancelError && (
         <InlineNotification kind="error" lowContrast hideCloseButton title={cancelError} />

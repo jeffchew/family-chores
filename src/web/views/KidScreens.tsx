@@ -99,7 +99,11 @@ export function KidScreens({
   const [investingCents, setInvestingCents] = useState(0);
   const [readyInvestmentsCount, setReadyInvestmentsCount] = useState(0);
   const [savingsInterestReadyCents, setSavingsInterestReadyCents] = useState(0);
+  const [savingsInterestReadyWeeks, setSavingsInterestReadyWeeks] = useState(0);
   const previewId = preview?.id;
+  // Which kid the cached balance header belongs to, so switching preview never flashes the
+  // previous kid's Investments badge or ready-to-claim interest tile while the new read loads.
+  const [balancePreviewId, setBalancePreviewId] = useState<number | undefined>(previewId);
   // Set when the weekly goal card on Home sends the kid to the Goal pane. Investments reads it
   // only when it opens, and any tab tap clears it, so a later visit starts on Savings again.
   const [investmentsPane, setInvestmentsPane] = useState<'goal' | undefined>(undefined);
@@ -128,6 +132,8 @@ export function KidScreens({
           setInvestingCents(data.investingCents ?? 0);
           setReadyInvestmentsCount(data.readyInvestmentsCount ?? 0);
           setSavingsInterestReadyCents(data.savingsInterestReadyCents ?? 0);
+          setSavingsInterestReadyWeeks(data.savingsInterestReadyWeeks ?? 0);
+          setBalancePreviewId(previewId);
         }
       })
       // A failure just leaves the dash showing. Money is a convenience here, not a reason to block.
@@ -138,6 +144,8 @@ export function KidScreens({
           setInvestingCents(0);
           setReadyInvestmentsCount(0);
           setSavingsInterestReadyCents(0);
+          setSavingsInterestReadyWeeks(0);
+          setBalancePreviewId(previewId);
         }
       });
     return () => {
@@ -150,7 +158,10 @@ export function KidScreens({
     setBonusSent(false);
   }, [previewId, view]);
 
-  const investmentsBadgeCount = readyInvestmentsCount + (savingsInterestReadyCents > 0 ? 1 : 0);
+  const readyInterestCents = balancePreviewId === previewId ? savingsInterestReadyCents : 0;
+  const readyInterestWeeks = balancePreviewId === previewId ? savingsInterestReadyWeeks : 0;
+  const investmentsBadgeCount =
+    (balancePreviewId === previewId ? readyInvestmentsCount : 0) + (readyInterestCents > 0 ? 1 : 0);
   const investmentsTabText =
     investmentsBadgeCount > 0 ? `Investments (${investmentsBadgeCount})` : 'Investments';
 
@@ -287,6 +298,10 @@ export function KidScreens({
                 refresh={refresh}
                 onChanged={() => setRefresh((n) => n + 1)}
                 onOpenAchievements={onOpenAchievements}
+                interestReady={{
+                  cents: readyInterestCents,
+                  weeksCount: readyInterestWeeks,
+                }}
                 goalCard={{
                   kidKey: String(preview?.id ?? me.id),
                   onSeeGoal: () => {

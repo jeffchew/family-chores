@@ -16,9 +16,17 @@ import type {
 } from '../../src/web/api';
 import { callsTo, cardOf, cardOrder, pageButtons } from './helpers';
 
-const { apiMock, banner } = vi.hoisted(() => ({
+const { apiMock, banner, interestTile } = vi.hoisted(() => ({
   apiMock: vi.fn(),
   banner: { last: null as null | { previewId?: number; refresh: number; onClaimed: () => void } },
+  interestTile: {
+    last: null as null | {
+      previewId?: number;
+      unclaimedInterestCents: number;
+      unclaimedWeeksCount: number;
+      onClaimed?: () => void;
+    },
+  },
 }));
 
 vi.mock('../../src/web/api', async (importOriginal) => ({
@@ -29,6 +37,19 @@ vi.mock('../../src/web/views/KidHomeHabitsBanner', () => ({
   KidHomeHabitsBanner: (props: { previewId?: number; refresh: number; onClaimed: () => void }) => {
     banner.last = props;
     return <button onClick={props.onClaimed}>claim habit bonus</button>;
+  },
+}));
+vi.mock('../../src/web/views/KidHomeInterestTile', () => ({
+  KidHomeInterestTile: (props: {
+    previewId?: number;
+    unclaimedInterestCents: number;
+    unclaimedWeeksCount: number;
+    onClaimed?: () => void;
+  }) => {
+    interestTile.last = props;
+    return props.unclaimedInterestCents > 0 ? (
+      <button onClick={props.onClaimed}>claim weekly interest</button>
+    ) : null;
   },
 }));
 
@@ -138,6 +159,7 @@ async function refreshFromOutside() {
 beforeEach(() => {
   apiMock.mockReset();
   banner.last = null;
+  interestTile.last = null;
 });
 
 describe('KidHome loading, empty and error states', () => {
@@ -262,6 +284,26 @@ describe('KidHome which history it reads', () => {
     const onChanged = vi.fn();
     render(<KidHome kidName="Maya" onChanged={onChanged} />);
     await u.click(await screen.findByRole('button', { name: 'claim habit bonus' }));
+    expect(onChanged).toHaveBeenCalledTimes(1);
+    await waitFor(() => expect(callsTo(apiMock, 'GET')).toHaveLength(2));
+  });
+
+  it('forwards ready weekly interest and reloads when interest is claimed', async () => {
+    const u = user();
+    serve({});
+    const onChanged = vi.fn();
+    render(
+      <KidHome
+        kidName="Maya"
+        preview={{ id: 9, displayName: 'Maya', avatarVersion: null }}
+        interestReady={{ cents: 250, weeksCount: 2 }}
+        onChanged={onChanged}
+      />,
+    );
+    await u.click(await screen.findByRole('button', { name: 'claim weekly interest' }));
+    expect(interestTile.last?.previewId).toBe(9);
+    expect(interestTile.last?.unclaimedInterestCents).toBe(250);
+    expect(interestTile.last?.unclaimedWeeksCount).toBe(2);
     expect(onChanged).toHaveBeenCalledTimes(1);
     await waitFor(() => expect(callsTo(apiMock, 'GET')).toHaveLength(2));
   });
