@@ -365,12 +365,14 @@ export function ParentHistory({ initialKidId }: { initialKidId?: number }) {
 
   // Debounce text search so typing does not fire a request on every keystroke.
   useEffect(() => {
+    const trimmed = searchInput.trim();
+    if (trimmed === debouncedQuery) return;
     const timer = window.setTimeout(() => {
-      setDebouncedQuery(searchInput.trim());
+      setDebouncedQuery(trimmed);
       setPage(1);
     }, 250);
     return () => window.clearTimeout(timer);
-  }, [searchInput]);
+  }, [searchInput, debouncedQuery]);
 
   const offset = (page - 1) * pageSize;
 

@@ -67,8 +67,8 @@ export function resolveStreakTheme(params: {
 }): StreakTheme {
   if (params.streakTheme) return params.streakTheme;
   const title = params.choreTitle?.toLowerCase() ?? '';
-  if (/\b(toilet|commode|wc)\b/.test(title)) return 'toilet';
-  if (/\b(sink|vanity|faucet|basin)\b/.test(title)) return 'sink';
+  if (/\b(toilets?|commodes?|wc)\b/.test(title)) return 'toilet';
+  if (/\b(sinks?|vanit(?:y|ies)|faucets?|basins?)\b/.test(title)) return 'sink';
   if (/(read|book|story|chapter)/.test(title)) return 'reading';
   if (/(piano|music|violin|guitar|instrument)/.test(title)) return 'piano';
   if (/(typ|keyboard|computer|coding)/.test(title)) return 'typing';

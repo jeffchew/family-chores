@@ -83,6 +83,9 @@ const STATUS_TAG = { open: 'gray', done: 'green', expired: 'red' } as const;
 // The longest note a kid can add when sending a chore. Must match the Worker (500).
 const COMMENT_MAX = 500;
 
+// Shown when the list cannot be read. Named so a good read can clear this message and no other.
+const LOAD_ERROR = 'Could not load the chores. Try again.';
+
 // The tabs, in order. Available can be sent, Pending can only be undone, Completed is read only.
 type ChoreTab = 'available' | 'pending' | 'completed';
 const CHORE_TABS: ChoreTab[] = ['available', 'pending', 'completed'];
@@ -231,13 +234,15 @@ export function MyChores({ preview }: { preview?: { id: number; displayName: str
       .then((data) => {
         if (!cancelled) {
           setChores(data.chores);
-          setError(null);
+          // Clear only an earlier load failure. A send or undo refusal must survive the reload
+          // that follows it, or the kid never sees why it failed.
+          setError((prev) => (prev === LOAD_ERROR ? null : prev));
           if (data.pendingDates) setPendingDates(data.pendingDates);
         }
       })
       .catch(() => {
         // A failed background read leaves the list on screen without an error over it.
-        if (!cancelled && !quietRead.current) setError('Could not load the chores. Try again.');
+        if (!cancelled && !quietRead.current) setError(LOAD_ERROR);
       })
       .finally(() => {
         quietRead.current = false;
