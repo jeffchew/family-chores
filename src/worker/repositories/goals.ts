@@ -550,16 +550,17 @@ function prepareCorePlannerStatements(
       .bind(eightWeeksAgo, kidId, eightWeeksAgo, currentWeekStart),
 
     // 8-week total non-cancelled vault principal purchased and typical term across completed weeks.
+    // Parent-gifted vaults are excluded: they are not the kid's own saving habit (ADR 0045).
     db
       .prepare(
         `SELECT COALESCE(SUM(principal_cents), 0) AS total_vault_cents,
                 COUNT(DISTINCT MIN(7, CAST((created_at - ?) / 604800 AS INTEGER))) AS vault_weeks,
                 (SELECT duration_days FROM investments
-                 WHERE kid_id = ? AND status IN ('active', 'redeemed')
+                 WHERE kid_id = ? AND status IN ('active', 'redeemed') AND is_gift = 0
                    AND created_at >= ? AND created_at < ?
                  GROUP BY duration_days ORDER BY COUNT(*) DESC LIMIT 1) AS avg_vault_term
          FROM investments
-         WHERE kid_id = ? AND status IN ('active', 'redeemed')
+         WHERE kid_id = ? AND status IN ('active', 'redeemed') AND is_gift = 0
            AND created_at >= ? AND created_at < ?`,
       )
       .bind(

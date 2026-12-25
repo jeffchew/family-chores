@@ -46,6 +46,9 @@ export const setApiSecurityHeaders = createMiddleware<AppContext>(async (c, next
   if (!c.res.headers.has('Referrer-Policy')) {
     c.res.headers.set('Referrer-Policy', 'no-referrer');
   }
+  if (!c.res.headers.has('Permissions-Policy')) {
+    c.res.headers.set('Permissions-Policy', 'camera=(), microphone=(), geolocation=(), payment=()');
+  }
   if (!c.res.headers.has('Content-Security-Policy')) {
     c.res.headers.set('Content-Security-Policy', "default-src 'none'; frame-ancestors 'none'");
   }

@@ -3,7 +3,7 @@
 // The form decides what a kid is paid and what bonus a streak earns, so what these tests protect is
 // that the dollars a parent types become the right whole cents in the right request, that a typo
 // is caught before it is sent, and that editing a chore shows what is stored and sends it back.
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Chore, Person } from '../../src/web/api';
@@ -1130,4 +1130,777 @@ describe('ChorePanel saving', () => {
       expect(callsTo(apiMock, 'POST')).toHaveLength(2);
     },
   );
+});
+
+// The streak form for more than one kid, and the state it starts in when editing (issue #40).
+// Written from the surviving mutants of the first Stryker run (ADR 0040): the per-kid bonus
+// toggles, the kids who join or leave a chore, and the limits of every dollar box.
+const lee: Person = { ...maya, id: 3, displayName: 'Lee', email: 'lee@example.com' };
+const threeKids = [maya, sam, lee];
+
+/** A kid's chip in the "Kids" row, not the same name in the streak row. */
+const kidChip = (name: string) => within(group('Kids')).getByRole('button', { name });
+/** A kid's chip in the "Apply weekly streak to" row. */
+const streakKid = (name: string) =>
+  within(group('Apply weekly streak to')).getByRole('button', { name });
+const habitBox = () => screen.getByRole('checkbox', { name: 'Weekly streak goal (Mon–Sun)' });
+const perKidBonusBox = () => screen.getByRole('checkbox', { name: 'Different bonus per kid' });
+const isChecked = (el: HTMLElement) => (el as HTMLInputElement).checked;
+
+/** A new chore for Lee, Sam and Maya to choose from, with these kids picked and the streak on. */
+async function streakFor(u: User, names: string[], bonus?: string) {
+  renderPanel({ kids: threeKids });
+  await u.type(textbox('Name'), 'Dishes');
+  for (const name of names) await u.click(kidChip(name));
+  await replace(u, 'Custom value in dollars', '0.5');
+  await u.click(habitBox());
+  if (bonus !== undefined) await replace(u, 'Weekly bonus in dollars', bonus);
+}
+
+describe('ChorePanel streak bonus for several kids', () => {
+  it('gives a kid added later the bonus that is typed now', async () => {
+    const u = user();
+    await streakFor(u, ['Maya', 'Sam'], '2.50');
+    await u.click(perKidBonusBox());
+    await u.click(kidChip('Lee'));
+    expect(textbox("Lee's weekly bonus in dollars").value).toBe('2.50');
+    expect(pressed(streakKid('Lee'))).toBe(true);
+    expect(pressed(streakKid('Maya'))).toBe(true);
+  });
+
+  it('keeps a bonus already typed for a kid who is taken off the streak and put back', async () => {
+    const u = user();
+    await streakFor(u, ['Maya', 'Sam', 'Lee']);
+    await u.click(perKidBonusBox());
+    await replace(u, "Lee's weekly bonus in dollars", '3.00');
+    await u.click(streakKid('Lee'));
+    expect(screen.queryByLabelText("Lee's weekly bonus in dollars")).toBeNull();
+    await u.click(streakKid('Lee'));
+    expect(textbox("Lee's weekly bonus in dollars").value).toBe('3.00');
+  });
+
+  it('gives a kid who was never on the streak the bonus that is typed now', async () => {
+    const u = user();
+    await streakFor(u, ['Maya', 'Sam', 'Lee'], '2.50');
+    await u.click(streakKid('Lee'));
+    await u.click(perKidBonusBox());
+    await u.click(streakKid('Lee'));
+    expect(textbox("Lee's weekly bonus in dollars").value).toBe('2.50');
+  });
+
+  it('keeps a different bonus per kid while two or more kids are still on the streak', async () => {
+    const u = user();
+    await streakFor(u, ['Maya', 'Sam', 'Lee']);
+    await u.click(perKidBonusBox());
+    await u.click(streakKid('Lee'));
+    expect(isChecked(perKidBonusBox())).toBe(true);
+    expect(textbox("Maya's weekly bonus in dollars")).toBeTruthy();
+    expect(textbox("Sam's weekly bonus in dollars")).toBeTruthy();
+    await u.click(kidChip('Sam'));
+    // Sam left the chore, so only Maya is left on the streak and the single box comes back.
+    expect(screen.queryByRole('checkbox', { name: 'Different bonus per kid' })).toBeNull();
+  });
+
+  it('keeps a different bonus per kid when a kid with no streak is taken off the chore', async () => {
+    const u = user();
+    await streakFor(u, ['Maya', 'Sam', 'Lee']);
+    await u.click(perKidBonusBox());
+    await u.click(kidChip('Lee'));
+    expect(isChecked(perKidBonusBox())).toBe(true);
+    expect(textbox("Maya's weekly bonus in dollars")).toBeTruthy();
+    expect(textbox("Sam's weekly bonus in dollars")).toBeTruthy();
+    expect(screen.queryByLabelText("Lee's weekly bonus in dollars")).toBeNull();
+  });
+
+  it.each([
+    ['4.00', '4.00'],
+    ['oops', '1.00'],
+  ])(
+    'goes back to one bonus when only one kid is left on the streak (%j typed for them)',
+    async (typed, shown) => {
+      const u = user();
+      await streakFor(u, ['Maya', 'Sam']);
+      await u.click(perKidBonusBox());
+      await replace(u, "Sam's weekly bonus in dollars", typed);
+      await u.click(streakKid('Maya'));
+      // A usable bonus is kept for the one kid left; an unusable one leaves the old single bonus.
+      expect(textbox('Weekly bonus in dollars').value).toBe(shown);
+      expect(screen.queryByRole('checkbox', { name: 'Different bonus per kid' })).toBeNull();
+      // Putting Maya back does not bring the per-kid boxes back.
+      await u.click(streakKid('Maya'));
+      expect(isChecked(perKidBonusBox())).toBe(false);
+      expect(textbox('Weekly bonus in dollars')).toBeTruthy();
+    },
+  );
+
+  it.each([
+    ['4.00', '4.00'],
+    ['oops', '1.00'],
+  ])(
+    'goes back to one bonus when only one kid is left on the chore (%j typed for them)',
+    async (typed, shown) => {
+      const u = user();
+      await streakFor(u, ['Maya', 'Sam']);
+      await u.click(perKidBonusBox());
+      await replace(u, "Sam's weekly bonus in dollars", typed);
+      await u.click(kidChip('Maya'));
+      expect(textbox('Weekly bonus in dollars').value).toBe(shown);
+      await u.click(kidChip('Maya'));
+      expect(isChecked(perKidBonusBox())).toBe(false);
+    },
+  );
+
+  it('keeps a kid on the streak when they are the only kid left on the chore', async () => {
+    const u = user();
+    await streakFor(u, ['Maya', 'Sam']);
+    await u.click(streakKid('Maya'));
+    await u.click(kidChip('Sam'));
+    // Maya is the only kid left, so the streak applies to her even though she was taken off it.
+    await u.click(kidChip('Sam'));
+    expect(pressed(streakKid('Maya'))).toBe(true);
+    expect(pressed(streakKid('Sam'))).toBe(true);
+  });
+
+  it('takes a kid off the streak when they are taken off the chore, and not the others', async () => {
+    const u = user();
+    await streakFor(u, ['Maya', 'Sam', 'Lee']);
+    await u.click(streakKid('Lee'));
+    await u.click(kidChip('Maya'));
+    expect(pressed(streakKid('Sam'))).toBe(true);
+    expect(pressed(streakKid('Lee'))).toBe(false);
+  });
+
+  it('starts the streak for every kid again after it was turned off with no kid chosen', async () => {
+    const u = user();
+    await streakFor(u, ['Maya', 'Sam']);
+    await u.click(streakKid('Maya'));
+    await u.click(streakKid('Sam'));
+    await u.click(habitBox());
+    await u.click(habitBox());
+    expect(pressed(streakKid('Maya'))).toBe(true);
+    expect(pressed(streakKid('Sam'))).toBe(true);
+  });
+
+  it('leaves the kids chosen for the streak alone when it is turned off and on', async () => {
+    const u = user();
+    await streakFor(u, ['Maya', 'Sam']);
+    await u.click(streakKid('Sam'));
+    await u.click(habitBox());
+    await u.click(habitBox());
+    expect(pressed(streakKid('Maya'))).toBe(true);
+    expect(pressed(streakKid('Sam'))).toBe(false);
+  });
+
+  it('starts each kid at $1.00 when the single bonus is not a valid amount', async () => {
+    const u = user();
+    await streakFor(u, ['Maya', 'Sam'], 'abc');
+    await u.click(perKidBonusBox());
+    expect(textbox("Maya's weekly bonus in dollars").value).toBe('1.00');
+    expect(textbox("Sam's weekly bonus in dollars").value).toBe('1.00');
+  });
+
+  it('goes back to one bonus, keeping the first kid’s, when the box is unticked', async () => {
+    const u = user();
+    await streakFor(u, ['Maya', 'Sam']);
+    await u.click(perKidBonusBox());
+    await replace(u, "Maya's weekly bonus in dollars", '3');
+    await replace(u, "Sam's weekly bonus in dollars", '5');
+    await u.click(perKidBonusBox());
+    expect(textbox('Weekly bonus in dollars').value).toBe('3');
+  });
+
+  it('keeps the old single bonus when the first kid’s bonus is not a valid amount', async () => {
+    const u = user();
+    await streakFor(u, ['Maya', 'Sam'], '2.00');
+    await u.click(perKidBonusBox());
+    await replace(u, "Maya's weekly bonus in dollars", 'oops');
+    await u.click(perKidBonusBox());
+    expect(textbox('Weekly bonus in dollars').value).toBe('2.00');
+  });
+
+  it('shows which per-kid bonus is chosen, and a quick amount changes only that kid', async () => {
+    const u = user();
+    await streakFor(u, ['Maya', 'Sam']);
+    await u.click(perKidBonusBox());
+    const samBonus = within(group("Sam's weekly bonus"));
+    const mayaBonus = within(group("Maya's weekly bonus"));
+    expect(pressed(samBonus.getByRole('button', { name: '$1.00' }))).toBe(true);
+    await u.click(samBonus.getByRole('button', { name: '$2.00' }));
+    expect(textbox("Sam's weekly bonus in dollars").value).toBe('2.00');
+    expect(textbox("Maya's weekly bonus in dollars").value).toBe('1.00');
+    expect(pressed(samBonus.getByRole('button', { name: '$2.00' }))).toBe(true);
+    expect(pressed(samBonus.getByRole('button', { name: '$1.00' }))).toBe(false);
+    expect(pressed(mayaBonus.getByRole('button', { name: '$1.00' }))).toBe(true);
+    expect(pressed(mayaBonus.getByRole('button', { name: '$2.00' }))).toBe(false);
+  });
+
+  it('shows which single bonus is chosen', async () => {
+    const u = user();
+    renderPanel();
+    await fillValid(u);
+    await u.click(habitBox());
+    const bonus = within(group('End-of-week bonus'));
+    expect(pressed(bonus.getByRole('button', { name: '$1.00' }))).toBe(true);
+    expect(pressed(bonus.getByRole('button', { name: '$0.50' }))).toBe(false);
+    await u.click(bonus.getByRole('button', { name: '$5.00' }));
+    expect(textbox('Weekly bonus in dollars').value).toBe('5.00');
+    expect(pressed(bonus.getByRole('button', { name: '$5.00' }))).toBe(true);
+    expect(pressed(bonus.getByRole('button', { name: '$1.00' }))).toBe(false);
+  });
+
+  it('shows which streak goal and artwork are chosen', async () => {
+    const u = user();
+    renderPanel();
+    await fillValid(u);
+    await u.click(habitBox());
+    const days = within(group('Days per week to earn bonus'));
+    expect(pressed(days.getByRole('button', { name: '4 days' }))).toBe(true);
+    expect(pressed(days.getByRole('button', { name: '3 days' }))).toBe(false);
+    await u.click(days.getByRole('button', { name: '7 days' }));
+    expect(pressed(days.getByRole('button', { name: '7 days' }))).toBe(true);
+    expect(pressed(days.getByRole('button', { name: '4 days' }))).toBe(false);
+
+    const art = within(group('Streak illustration'));
+    expect(pressed(art.getByRole('button', { name: 'Auto' }))).toBe(true);
+    expect(pressed(art.getByRole('button', { name: 'Piano' }))).toBe(false);
+    await u.click(art.getByRole('button', { name: 'Piano' }));
+    expect(pressed(art.getByRole('button', { name: 'Piano' }))).toBe(true);
+    expect(pressed(art.getByRole('button', { name: 'Auto' }))).toBe(false);
+  });
+
+  it('shows which monthly goal is chosen', async () => {
+    const u = user();
+    renderPanel();
+    await fillValid(u);
+    await u.click(chip('Every week'));
+    await u.click(screen.getByRole('checkbox', { name: 'Monthly streak goal (calendar month)' }));
+    const weeks = within(group('Weeks per month to earn bonus'));
+    expect(pressed(weeks.getByRole('button', { name: '3 weeks' }))).toBe(false);
+    await u.click(weeks.getByRole('button', { name: '3 weeks' }));
+    expect(pressed(weeks.getByRole('button', { name: '3 weeks' }))).toBe(true);
+    expect(pressed(weeks.getByRole('button', { name: 'Every week (4–5)' }))).toBe(false);
+  });
+
+  it('asks which kids the streak applies to only when several kids have the chore', async () => {
+    const u = user();
+    renderPanel();
+    await fillValid(u);
+    await u.click(habitBox());
+    expect(screen.queryByText('Apply weekly streak to')).toBeNull();
+    expect(screen.queryByRole('checkbox', { name: 'Different bonus per kid' })).toBeNull();
+    await u.click(chip('Sam'));
+    expect(screen.getByText('Apply weekly streak to')).toBeTruthy();
+    expect(perKidBonusBox()).toBeTruthy();
+    await u.click(streakKid('Sam'));
+    // One kid left on the streak, so there is nothing to split.
+    expect(screen.queryByRole('checkbox', { name: 'Different bonus per kid' })).toBeNull();
+  });
+});
+
+describe('ChorePanel the limits of every dollar box', () => {
+  const MOST = 'The most is $1,000.00.';
+
+  it('lets a chore repeat up to 50 times', async () => {
+    const u = user();
+    renderPanel();
+    await fillValid(u);
+    await replace(u, 'Times per day', '50');
+    await save(u);
+    expect(lastBody()).toMatchObject({ maxPerPeriod: 50 });
+  });
+
+  it('accepts a size worth $1,000.00 and refuses one a cent over', async () => {
+    const u = user();
+    renderPanel();
+    await u.type(textbox('Name'), 'Garden');
+    await u.click(kidChip('Maya'));
+    await u.click(
+      screen.getByRole('checkbox', { name: 'Size / effort tiers (e.g., Small / Medium / Large)' }),
+    );
+    const values = screen.getAllByLabelText('Value ($)') as HTMLInputElement[];
+    await u.clear(values[2] as HTMLInputElement);
+    await u.type(values[2] as HTMLInputElement, '1000.01');
+    await save(u);
+    expect(
+      screen.getByText(`Enter "Large" value as dollars, for example 0.50. ${MOST}`),
+    ).toBeTruthy();
+    await u.clear(values[2] as HTMLInputElement);
+    await u.type(values[2] as HTMLInputElement, '1000');
+    await save(u);
+    expect(lastBody()).toMatchObject({
+      tiers: [
+        { label: 'Small', valueCents: 25 },
+        { label: 'Medium', valueCents: 50 },
+        { label: 'Large', valueCents: 100000 },
+      ],
+    });
+  });
+
+  it('accepts an amount for one kid of $1,000.00 and refuses one a cent over', async () => {
+    const u = user();
+    renderPanel();
+    await u.type(textbox('Name'), 'Mow lawn');
+    await u.click(chip('Maya'));
+    await u.click(chip('Sam'));
+    await replace(u, 'Custom value in dollars', '2');
+    await u.click(screen.getByRole('checkbox', { name: 'Different amount per kid' }));
+    await replace(u, "Sam's value in dollars", '1000.01');
+    await save(u);
+    expect(
+      screen.getByText(`Enter Sam's value as dollars, for example 2.50. ${MOST}`),
+    ).toBeTruthy();
+    expect(apiMock).not.toHaveBeenCalled();
+    await replace(u, "Sam's value in dollars", '1000');
+    await save(u);
+    expect(lastBody()).toMatchObject({ kidValues: { 1: 200, 2: 100000 } });
+  });
+
+  it('accepts a streak bonus of $1,000.00 and refuses one a cent over', async () => {
+    const u = user();
+    renderPanel();
+    await fillValid(u);
+    await u.click(habitBox());
+    await replace(u, 'Weekly bonus in dollars', '1000.01');
+    await save(u);
+    expect(
+      screen.getByText(`Enter the weekly streak bonus as dollars, for example 1.00. ${MOST}`),
+    ).toBeTruthy();
+    expect(apiMock).not.toHaveBeenCalled();
+    await replace(u, 'Weekly bonus in dollars', '1000');
+    await save(u);
+    expect(lastBody()).toMatchObject({ weeklyBonusCents: 100000 });
+  });
+
+  it('accepts a streak bonus for one kid of $1,000.00 and refuses one a cent over', async () => {
+    const u = user();
+    await streakFor(u, ['Maya', 'Sam']);
+    await u.click(perKidBonusBox());
+    await replace(u, "Sam's weekly bonus in dollars", '1000.01');
+    await save(u);
+    expect(
+      screen.getByText(`Enter Sam's weekly bonus as dollars, for example 1.00. ${MOST}`),
+    ).toBeTruthy();
+    expect(apiMock).not.toHaveBeenCalled();
+    await replace(u, "Sam's weekly bonus in dollars", '1000');
+    await save(u);
+    expect(lastBody()).toMatchObject({ kidWeeklyBonuses: { 1: 100, 2: 100000 } });
+  });
+
+  it('accepts a size label of 30 characters', async () => {
+    const u = user();
+    renderPanel();
+    await u.type(textbox('Name'), 'Garden');
+    await u.click(kidChip('Maya'));
+    await u.click(
+      screen.getByRole('checkbox', { name: 'Size / effort tiers (e.g., Small / Medium / Large)' }),
+    );
+    await replace(u, 'Size 1 label', 'a'.repeat(30));
+    await save(u);
+    expect(lastBody()).toMatchObject({
+      tiers: [{ label: 'a'.repeat(30), valueCents: 25 }, expect.anything(), expect.anything()],
+    });
+  });
+
+  it('refuses a stored size label of 31 characters', async () => {
+    const u = user();
+    renderPanel({
+      chore: stored({
+        tiers: [
+          { label: 'a'.repeat(31), valueCents: 25 },
+          { label: 'Large', valueCents: 100 },
+        ],
+      }),
+    });
+    await save(u);
+    expect(screen.getByText('Enter a short label (1–30 characters) for size 1.')).toBeTruthy();
+    expect(apiMock).not.toHaveBeenCalled();
+  });
+
+  it('refuses a stored chore with more than five sizes', async () => {
+    const u = user();
+    renderPanel({
+      chore: stored({
+        tiers: ['A', 'B', 'C', 'D', 'E', 'F'].map((label, i) => ({
+          label,
+          valueCents: (i + 1) * 25,
+        })),
+      }),
+    });
+    await save(u);
+    expect(screen.getByText('Add between 2 and 5 size tiers.')).toBeTruthy();
+    expect(apiMock).not.toHaveBeenCalled();
+  });
+
+  it('saves five sizes, and a size added by hand starts blank at $0.50', async () => {
+    const u = user();
+    renderPanel();
+    await u.type(textbox('Name'), 'Garden');
+    await u.click(kidChip('Maya'));
+    await u.click(
+      screen.getByRole('checkbox', { name: 'Size / effort tiers (e.g., Small / Medium / Large)' }),
+    );
+    await u.click(screen.getByRole('button', { name: 'Add size' }));
+    expect(textbox('Size 4 label').value).toBe('');
+    expect((screen.getAllByLabelText('Value ($)')[3] as HTMLInputElement).value).toBe('0.50');
+    await u.type(textbox('Size 4 label'), 'XL');
+    await u.click(screen.getByRole('button', { name: 'Add size' }));
+    await u.type(textbox('Size 5 label'), 'XXL');
+    await save(u);
+    expect(lastBody()).toMatchObject({
+      tiers: [
+        { label: 'Small', valueCents: 25 },
+        { label: 'Medium', valueCents: 50 },
+        { label: 'Large', valueCents: 100 },
+        { label: 'XL', valueCents: 50 },
+        { label: 'XXL', valueCents: 50 },
+      ],
+    });
+  });
+
+  it.each([
+    ['the three starter sizes', undefined],
+    ['the two starter sizes', 'Small / Large'],
+  ])('keeps sizes that were edited when tiers are turned off and on, with %s', async (_, set) => {
+    const u = user();
+    renderPanel();
+    const tiers = () =>
+      screen.getByRole('checkbox', { name: 'Size / effort tiers (e.g., Small / Medium / Large)' });
+    await u.click(tiers());
+    if (set) await u.click(screen.getByRole('button', { name: set }));
+    await replace(u, 'Size 1 label', 'Tiny');
+    await u.click(tiers());
+    await u.click(tiers());
+    expect(textbox('Size 1 label').value).toBe('Tiny');
+  });
+
+  it('seeds a different amount per kid from the first size when the single value is unusable', async () => {
+    const u = user();
+    renderPanel();
+    await u.click(chip('Maya'));
+    await u.click(chip('Sam'));
+    await replace(u, 'Custom value in dollars', 'abc');
+    await u.click(screen.getByRole('checkbox', { name: 'Different amount per kid' }));
+    expect(textbox("Maya's value in dollars").value).toBe('0.25');
+    expect(textbox("Sam's value in dollars").value).toBe('0.25');
+  });
+
+  it('keeps the single value when the first kid’s amount is not a valid amount', async () => {
+    const u = user();
+    renderPanel();
+    await u.click(chip('Maya'));
+    await u.click(chip('Sam'));
+    await replace(u, 'Custom value in dollars', '2');
+    await u.click(screen.getByRole('checkbox', { name: 'Different amount per kid' }));
+    await replace(u, "Maya's value in dollars", 'oops');
+    await u.click(screen.getByRole('checkbox', { name: 'Different amount per kid' }));
+    expect(textbox('Custom value in dollars').value).toBe('2');
+  });
+
+  it('keeps the single value when the kid left is not a valid amount', async () => {
+    const u = user();
+    renderPanel();
+    await u.click(chip('Maya'));
+    await u.click(chip('Sam'));
+    await replace(u, 'Custom value in dollars', '2');
+    await u.click(screen.getByRole('checkbox', { name: 'Different amount per kid' }));
+    await replace(u, "Sam's value in dollars", 'oops');
+    await u.click(chip('Maya'));
+    expect(textbox('Custom value in dollars').value).toBe('2');
+  });
+
+  it('keeps a different amount per kid while two or more kids are still on the chore', async () => {
+    const u = user();
+    renderPanel({ kids: threeKids });
+    await u.click(kidChip('Maya'));
+    await u.click(kidChip('Sam'));
+    await u.click(kidChip('Lee'));
+    await u.click(screen.getByRole('checkbox', { name: 'Different amount per kid' }));
+    await u.click(kidChip('Lee'));
+    expect(
+      (screen.getByRole('checkbox', { name: 'Different amount per kid' }) as HTMLInputElement)
+        .checked,
+    ).toBe(true);
+    expect(textbox("Sam's value in dollars")).toBeTruthy();
+  });
+
+  it('keeps an amount already typed for a kid who is taken off the chore and put back', async () => {
+    const u = user();
+    renderPanel({ kids: threeKids });
+    await u.click(kidChip('Maya'));
+    await u.click(kidChip('Sam'));
+    await replace(u, 'Custom value in dollars', '2');
+    await u.click(screen.getByRole('checkbox', { name: 'Different amount per kid' }));
+    await u.click(kidChip('Lee'));
+    await replace(u, "Lee's value in dollars", '7');
+    await u.click(kidChip('Lee'));
+    await u.click(kidChip('Lee'));
+    expect(textbox("Lee's value in dollars").value).toBe('7');
+  });
+
+  it('shows which amount is chosen for one kid', async () => {
+    const u = user();
+    renderPanel();
+    await u.click(chip('Maya'));
+    await u.click(chip('Sam'));
+    await replace(u, 'Custom value in dollars', '1');
+    await u.click(screen.getByRole('checkbox', { name: 'Different amount per kid' }));
+    const samValue = within(group("Sam's value"));
+    expect(pressed(samValue.getByRole('button', { name: '$1.00' }))).toBe(true);
+    await u.click(samValue.getByRole('button', { name: '$5.00' }));
+    expect(pressed(samValue.getByRole('button', { name: '$5.00' }))).toBe(true);
+    expect(pressed(samValue.getByRole('button', { name: '$1.00' }))).toBe(false);
+    expect(pressed(within(group("Maya's value")).getByRole('button', { name: '$5.00' }))).toBe(
+      false,
+    );
+  });
+});
+
+describe('ChorePanel what the form shows and does around the edges', () => {
+  it('starts a new chore with an empty value box', () => {
+    renderPanel();
+    expect(textbox('Custom value in dollars').value).toBe('');
+  });
+
+  it('shows no message until there is one', () => {
+    renderPanel();
+    expect(document.querySelector('.cds--inline-notification')).toBeNull();
+  });
+
+  it('shows which repeat is chosen, and only the boxes that repeat needs', async () => {
+    const u = user();
+    renderPanel();
+    expect(pressed(chip('Every day'))).toBe(true);
+    expect(pressed(chip('Certain days'))).toBe(false);
+    expect(pressed(chip('One time'))).toBe(false);
+    expect(screen.queryByText('Days')).toBeNull();
+    expect(screen.queryByLabelText('Due date (optional)')).toBeNull();
+    expect(screen.queryByText('No active kids yet. Add one in Manage people.')).toBeNull();
+
+    await u.click(chip('Certain days'));
+    expect(pressed(chip('Certain days'))).toBe(true);
+    expect(pressed(chip('Every day'))).toBe(false);
+    expect(screen.getByText('Days')).toBeTruthy();
+
+    await u.click(chip('One time'));
+    expect(pressed(chip('One time'))).toBe(true);
+    expect(screen.queryByText('Days')).toBeNull();
+    expect(textbox('Due date (optional)')).toBeTruthy();
+  });
+
+  it('ignores a second Enter while the request is out', async () => {
+    const u = user();
+    apiMock.mockReturnValue(new Promise(() => undefined));
+    renderPanel();
+    await fillValid(u);
+    await u.type(textbox('Name'), '{Enter}{Enter}');
+    expect(callsTo(apiMock, 'POST')).toHaveLength(1);
+  });
+
+  it('does not save when Enter is pressed on a tick box', async () => {
+    const u = user();
+    renderPanel();
+    await fillValid(u);
+    screen.getByRole('checkbox', { name: 'Require a note from the kid' }).focus();
+    await u.keyboard('{Enter}');
+    expect(apiMock).not.toHaveBeenCalled();
+  });
+
+  it('stops the browser acting on Enter in a text box, and leaves other keys alone', () => {
+    renderPanel();
+    expect(fireEvent.keyDown(textbox('Name'), { key: 'Enter' })).toBe(false);
+    expect(fireEvent.keyDown(textbox('Name'), { key: 'a' })).toBe(true);
+  });
+});
+
+describe('ChorePanel opening a stored chore', () => {
+  const tiersBox = () =>
+    screen.getByRole('checkbox', { name: 'Size / effort tiers (e.g., Small / Medium / Large)' });
+
+  it('does not treat a single stored size as tiers', () => {
+    renderPanel({ chore: stored({ tiers: [{ label: 'Only', valueCents: 100 }] }) });
+    expect(isChecked(tiersBox())).toBe(false);
+    expect(textbox('Custom value in dollars').value).toBe('1.00');
+  });
+
+  it.each([
+    ['no streak at all', {}, false],
+    ['null for both goals', { weeklyTargetDays: null, monthlyTargetWeeks: null }, false],
+    ['a weekly goal', { weeklyTargetDays: 5, monthlyTargetWeeks: null }, true],
+    ['a weekly goal and no monthly one stored', { weeklyTargetDays: 5 }, true],
+  ])('shows the streak %s', (_, over, on) => {
+    renderPanel({ chore: stored(over) });
+    expect(isChecked(habitBox())).toBe(on);
+  });
+
+  it('shows a monthly goal with no weekly one as a streak', () => {
+    renderPanel({
+      chore: stored({
+        cadence: { type: 'weekly' },
+        weeklyTargetDays: null,
+        monthlyTargetWeeks: 3,
+      }),
+    });
+    expect(
+      isChecked(screen.getByRole('checkbox', { name: 'Monthly streak goal (calendar month)' })),
+    ).toBe(true);
+  });
+
+  it('starts the bonus at $1.00 when a chore with no streak is given one', async () => {
+    const u = user();
+    renderPanel({ chore: stored({ weeklyBonusCents: 0 }) });
+    await u.click(habitBox());
+    expect(textbox('Weekly bonus in dollars').value).toBe('1.00');
+  });
+
+  it('shows only the kids who are enrolled in the streak', async () => {
+    const u = user();
+    renderPanel({
+      chore: stored({
+        weeklyTargetDays: 4,
+        weeklyBonusCents: 100,
+        kids: [
+          { id: 1, name: 'Maya', habitEnabled: false },
+          { id: 2, name: 'Sam' },
+        ],
+      }),
+    });
+    expect(pressed(streakKid('Maya'))).toBe(false);
+    expect(pressed(streakKid('Sam'))).toBe(true);
+    await save(u);
+    expect(lastBody()).toMatchObject({ kidIds: [1, 2], habitKidIds: [2] });
+  });
+
+  it('shows every kid as enrolled when none of them is marked as enrolled', () => {
+    renderPanel({
+      chore: stored({
+        weeklyTargetDays: 4,
+        weeklyBonusCents: 100,
+        kids: [
+          { id: 1, name: 'Maya', habitEnabled: false },
+          { id: 2, name: 'Sam', habitEnabled: false },
+        ],
+      }),
+    });
+    expect(pressed(streakKid('Maya'))).toBe(true);
+    expect(pressed(streakKid('Sam'))).toBe(true);
+  });
+
+  it('shows the one enrolled kid’s own bonus, not the chore’s', () => {
+    renderPanel({
+      chore: stored({
+        weeklyTargetDays: 4,
+        weeklyBonusCents: 100,
+        kids: [{ id: 1, name: 'Maya', weeklyBonusCents: 250 }],
+      }),
+    });
+    expect(textbox('Weekly bonus in dollars').value).toBe('2.50');
+  });
+
+  it('shows the chore’s bonus when several kids get the same bonus', () => {
+    renderPanel({
+      chore: stored({
+        weeklyTargetDays: 4,
+        weeklyBonusCents: 100,
+        kids: [
+          { id: 1, name: 'Maya', weeklyBonusCents: 250 },
+          { id: 2, name: 'Sam', weeklyBonusCents: 250 },
+        ],
+      }),
+    });
+    expect(isChecked(perKidBonusBox())).toBe(false);
+    expect(textbox('Weekly bonus in dollars').value).toBe('1.00');
+  });
+
+  it('shows different bonuses when one kid has none of their own and another does', () => {
+    renderPanel({
+      chore: stored({
+        weeklyTargetDays: 4,
+        weeklyBonusCents: 100,
+        kids: [
+          { id: 1, name: 'Maya' },
+          { id: 2, name: 'Sam', weeklyBonusCents: 250 },
+        ],
+      }),
+    });
+    expect(isChecked(perKidBonusBox())).toBe(true);
+    expect(textbox("Maya's weekly bonus in dollars").value).toBe('1.00');
+    expect(textbox("Sam's weekly bonus in dollars").value).toBe('2.50');
+  });
+
+  it('shows no different bonuses when no kid has one of their own', () => {
+    renderPanel({
+      chore: stored({
+        weeklyTargetDays: 4,
+        weeklyBonusCents: 100,
+        kids: [
+          { id: 1, name: 'Maya' },
+          { id: 2, name: 'Sam' },
+        ],
+      }),
+    });
+    expect(isChecked(perKidBonusBox())).toBe(false);
+  });
+
+  it('shows different bonuses for a monthly streak, and says "monthly"', () => {
+    renderPanel({
+      chore: stored({
+        cadence: { type: 'weekly' },
+        monthlyTargetWeeks: 3,
+        weeklyBonusCents: 100,
+        kids: [
+          { id: 1, name: 'Maya', weeklyBonusCents: 100 },
+          { id: 2, name: 'Sam', weeklyBonusCents: 400 },
+        ],
+      }),
+    });
+    expect(isChecked(perKidBonusBox())).toBe(true);
+    expect(textbox("Sam's monthly bonus in dollars").value).toBe('4.00');
+  });
+
+  it('does not show different bonuses for a chore with no streak, even if kids have them', async () => {
+    const u = user();
+    renderPanel({
+      chore: stored({
+        kids: [
+          { id: 1, name: 'Maya', weeklyBonusCents: 100 },
+          { id: 2, name: 'Sam', weeklyBonusCents: 400 },
+        ],
+      }),
+    });
+    await u.click(habitBox());
+    expect(isChecked(perKidBonusBox())).toBe(false);
+  });
+
+  it('shows one amount when several kids are paid the same amount of their own', () => {
+    renderPanel({
+      chore: stored({
+        valueCents: 100,
+        kids: [
+          { id: 1, name: 'Maya', valueCents: 300 },
+          { id: 2, name: 'Sam', valueCents: 300 },
+        ],
+      }),
+    });
+    expect(
+      (screen.getByRole('checkbox', { name: 'Different amount per kid' }) as HTMLInputElement)
+        .checked,
+    ).toBe(false);
+    expect(textbox('Custom value in dollars').value).toBe('1.00');
+  });
+
+  it('gives a kid added to a chore with different amounts the chore’s own value', async () => {
+    const u = user();
+    renderPanel({
+      kids: threeKids,
+      chore: stored({
+        valueCents: 100,
+        kids: [
+          { id: 1, name: 'Maya', valueCents: 300 },
+          { id: 2, name: 'Sam', valueCents: 100 },
+        ],
+      }),
+    });
+    await u.click(kidChip('Lee'));
+    expect(textbox("Lee's value in dollars").value).toBe('1.00');
+  });
 });

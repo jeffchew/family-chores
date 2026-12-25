@@ -972,6 +972,18 @@ export interface RedeemSavingsInterestResponse {
   savingsCents: number;
 }
 
+export interface HomeGiftedVault {
+  id: number;
+  principalCents: number;
+  durationDays: number;
+  bonusCents: number;
+  maturityCents: number;
+  giftNote: string | null;
+  giftedByName: string;
+  createdAt: number;
+  maturesAt: number;
+}
+
 export interface InvestmentCard {
   id: number;
   kidId: number;
@@ -983,6 +995,8 @@ export interface InvestmentCard {
   status: InvestmentStatus;
   fundingSource: InvestmentBucket;
   payoutDestination: InvestmentBucket | null;
+  isGift: boolean;
+  giftNote: string | null;
   createdAt: number;
   maturesAt: number;
   resolvedAt: number | null;
@@ -1013,6 +1027,17 @@ export interface BuyInvestmentResponse {
   balanceCents: number;
   savingsCents: number;
   investingCents: number;
+}
+
+export interface GiftInvestmentResponse {
+  id: number;
+  replay: boolean;
+  principalCents: number;
+  durationDays: number;
+  bonusCents: number;
+  maturityCents: number;
+  maturesAt: number;
+  giftNote: string | null;
 }
 
 export interface RedeemInvestmentResponse {
@@ -1059,6 +1084,8 @@ export interface InvestmentInsightItem {
   bonusCents: number;
   maturityCents: number;
   status: InvestmentStatus;
+  isGift: boolean;
+  giftNote: string | null;
   createdAt: number;
   maturesAt: number;
   resolvedAt: number | null;
@@ -1217,6 +1244,22 @@ export function buyInvestment(
   return api<BuyInvestmentResponse>('POST', investmentsBasePath(previewKidId), body);
 }
 
+/**
+ * Gifts a Time Vault to a kid (parent-only, ADR 0045). The gift is not debited from the kid; it is
+ * locked until maturity. Online-only because the kid is notified and the 10-vault cap is checked.
+ */
+export function giftInvestment(
+  kidId: number,
+  body: {
+    principalCents: number;
+    durationDays: number;
+    giftNote?: string;
+    clientId: string;
+  },
+): Promise<GiftInvestmentResponse> {
+  return api<GiftInvestmentResponse>('POST', `/api/admin/kids/${kidId}/investments/gift`, body);
+}
+
 /** Redeems a matured Time Vault CD to the chosen bucket (Spendable or Savings). */
 export function redeemInvestment(
   investmentId: number,
@@ -1238,6 +1281,17 @@ export function cancelInvestment(
   return api<CancelInvestmentResponse>(
     'POST',
     `${investmentsBasePath(previewKidId)}/${investmentId}/cancel`,
+  );
+}
+
+/** Dismisses a parent-gifted Time Vault banner from Kid Home (ADR 0045). */
+export function dismissGiftedInvestment(
+  investmentId: number,
+  previewKidId?: number,
+): Promise<{ ok: true }> {
+  return api<{ ok: true }>(
+    'POST',
+    `${investmentsBasePath(previewKidId)}/${investmentId}/dismiss-gift`,
   );
 }
 

@@ -328,4 +328,113 @@ test.describe('parent adjustments, Savings and Time Vaults', () => {
       await Promise.all([parent.context.close(), kidA.context.close(), kidB.context.close()]);
     }
   });
+
+  test('parent gifts a Time Vault, kid sees the locked gift without early cancel, and redeems it at maturity', async ({
+    browser,
+    baseURL,
+    viewport,
+    isMobile,
+    hasTouch,
+  }) => {
+    const url = baseURL ?? 'http://localhost:4173';
+    const { parent: parentUser, kidA: kidAUser, kidB: kidBUser } = resetHousehold();
+    const opts = { baseURL: url, viewport, isMobile, hasTouch };
+    const parent = await openAs(browser, parentUser, opts);
+    const kidA = await openAs(browser, kidAUser, opts);
+    const kidB = await openAs(browser, kidBUser, opts);
+
+    try {
+      // 1. Parent selects Kid A (starting at $0.00) and opens the Gift Time Vault modal.
+      await parent.page.getByRole('tab', { name: kidAUser.displayName }).click();
+      await expect(parent.page.locator('.kid-balance')).toContainText('0.00');
+      await parent.page.getByRole('button', { name: 'Gift Time Vault' }).click();
+      const giftDialog = parent.page.getByRole('dialog');
+      await expect(
+        giftDialog.getByRole('heading', { name: `Gift a Time Vault to ${kidAUser.displayName}` }),
+      ).toBeVisible();
+      await giftDialog.getByRole('button', { name: '$20.00' }).click();
+      await giftDialog.getByLabel('Duration').selectOption('90');
+      await giftDialog.getByLabel('Message (optional)').fill('Happy birthday!');
+      await expect(giftDialog.locator('.invest-preview-total')).toContainText('$27.00');
+      await expectNoA11yViolations(parent.page, 'Gift Time Vault dialog', '[role="dialog"]');
+      await giftDialog.getByRole('button', { name: 'Gift $20.00' }).click();
+
+      // 2. Confirmation appears; Kid A's Spendable stays $0.00 while Time Vaults shows $20.00.
+      await expect(parent.page.getByRole('dialog')).toHaveCount(0);
+      await expect(
+        parent.page.getByText(`Gifted $20.00 90-day Time Vault to ${kidAUser.displayName}.`),
+      ).toBeVisible();
+      await expect(parent.page.locator('.kid-balance')).toContainText('0.00');
+      await expect(parent.page.locator('.kid-investing-sub')).toContainText('Time Vaults: $20.00');
+
+      // 3. Kid A lands on Home, sees the dismissible gift notification banner, can jump straight
+      // to Time vaults, and sees the locked gift with Gift tag, note, and no Cancel button.
+      await kidA.page.reload();
+      await expect(kidA.page.locator('.kid-balance')).toContainText('0.00');
+      await expect(kidA.page.locator('.kid-investing-sub')).toContainText('Time Vaults: $20.00');
+      const giftBanner = kidA.page.locator('.gift-vault-banner');
+      await expect(giftBanner).toBeVisible();
+      await expect(giftBanner).toContainText(
+        `${parentUser.displayName} gifted you a $20.00 Time Vault!`,
+      );
+      await expect(giftBanner).toContainText('90-day Time Vault · Grows to $27.00 (+$7.00 bonus)');
+      await expect(giftBanner).toContainText('“Happy birthday!”');
+      await expectNoA11yViolations(kidA.page, 'Kid Home with gifted Time Vault banner');
+
+      // Tapping "View in Time vaults" lands directly on the Time vaults pane.
+      await giftBanner.getByRole('button', { name: 'View in Time vaults' }).click();
+      await expect(kidA.page.getByText('$20.00 → $27.00')).toBeVisible();
+      await expect(kidA.page.locator('.cds--tag', { hasText: 'Gift' })).toBeVisible();
+      await expect(kidA.page.getByText('“Happy birthday!”')).toBeVisible();
+      await expect(kidA.page.getByRole('button', { name: 'Redeem', exact: true })).toBeDisabled();
+      await expect(kidA.page.getByRole('button', { name: 'Cancel', exact: true })).toHaveCount(0);
+      await expectNoA11yViolations(kidA.page, 'Kid Investments with gifted Time Vault');
+
+      // Going back to Home and tapping Dismiss hides the banner permanently across reloads while
+      // leaving the active Time Vault untouched in Investments.
+      await openKidTab(kidA.page, 'Home');
+      await expect(giftBanner).toBeVisible();
+      await giftBanner.getByRole('button', { name: 'Dismiss' }).click();
+      await expect(giftBanner).toHaveCount(0);
+      await kidA.page.reload();
+      await expect(kidA.page.locator('.gift-vault-banner')).toHaveCount(0);
+      await expect(kidA.page.locator('.kid-investing-sub')).toContainText('Time Vaults: $20.00');
+
+      // 4. Sibling Kid B sees nothing on Home or in Investments (ADR 0003).
+      await kidB.page.reload();
+      await expect(kidB.page.locator('.kid-balance')).toContainText('0.00');
+      await expect(kidB.page.locator('.gift-vault-banner')).toHaveCount(0);
+      await expect(kidB.page.getByText(/Time Vaults:/)).toHaveCount(0);
+      await openKidTab(kidB.page, 'Investments');
+      await kidB.page.getByRole('tab', { name: 'Time vaults' }).click();
+      await expect(kidB.page.getByText('No active Time Vaults yet')).toBeVisible();
+
+      // 5. Fast-forward 91 days to maturity and let Kid A redeem principal + bonus to Spendable.
+      updateE2eDb((db) => {
+        db.prepare(
+          'UPDATE investments SET created_at = created_at - ?, matures_at = matures_at - ? WHERE kid_id = ?',
+        ).run(91 * ONE_DAY_SECONDS, 91 * ONE_DAY_SECONDS, kidAUser.id);
+      });
+      await kidA.page.reload();
+      await expect(kidA.page.getByRole('tab', { name: 'Investments (1)' })).toBeVisible();
+      await openKidTab(kidA.page, 'Investments');
+      await kidA.page.getByRole('tab', { name: 'Time vaults (1)' }).click();
+      await kidA.page.getByRole('button', { name: 'Redeem $27.00' }).click();
+      const redeem = kidA.page.getByRole('dialog');
+      await expect(redeem.getByText('Gifted principal')).toBeVisible();
+      await expect(redeem.locator('.invest-preview-total')).toContainText('$27.00');
+      await expectNoA11yViolations(kidA.page, 'Redeem gifted Time Vault dialog', '[role="dialog"]');
+      await redeem.getByRole('button', { name: 'Send $27.00 to Spendable' }).click();
+      await expect(kidA.page.getByRole('dialog')).toHaveCount(0);
+      await expect(kidA.page.locator('.kid-balance')).toContainText('27.00');
+      await expect(kidA.page.getByText('No active Time Vaults yet')).toBeVisible();
+
+      // 6. Parent sees the redeemed $27.00 in Kid A's Spendable balance.
+      await parent.page.reload();
+      await parent.page.getByRole('tab', { name: kidAUser.displayName }).click();
+      await expect(parent.page.locator('.kid-balance')).toContainText('27.00');
+    } finally {
+      await Promise.all([parent.context.close(), kidA.context.close(), kidB.context.close()]);
+    }
+  });
 });

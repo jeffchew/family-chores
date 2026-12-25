@@ -114,6 +114,8 @@ function vault(over: Partial<InvestmentInsightItem> = {}): InvestmentInsightItem
     bonusCents: 100,
     maturityCents: 1100,
     status: 'active',
+    isGift: false,
+    giftNote: null,
     createdAt: at('2027-01-01'),
     maturesAt: at('2027-01-31'),
     resolvedAt: null,
@@ -582,6 +584,23 @@ describe('Parent Investments tab vault lists', () => {
     expect(row!.textContent).toContain('Cancelled Feb 3 · Principal returned');
     expect(row!.textContent).not.toContain('Earned');
     expect(row!.textContent).not.toContain('Redeemed');
+  });
+
+  it('marks a parent-gifted vault with a Gift tag and its message, omitting quotes when note is null', async () => {
+    await showParent({
+      active: [
+        vault({ id: 1, isGift: true, giftNote: 'Great week of chores!' }),
+        vault({ id: 3, isGift: true, giftNote: null }),
+      ],
+      recentResolved: [vault({ id: 2, status: 'redeemed', resolvedAt: at('2027-02-02') })],
+    });
+    const [withNote, withoutNote] = rowsIn(ACTIVE);
+    expect(withNote!.textContent).toContain('Gift');
+    expect(withNote!.textContent).toContain('“Great week of chores!”');
+    expect(withoutNote!.textContent).toContain('Gift');
+    expect(withoutNote!.textContent).not.toContain('“');
+    const [plain] = rowsIn(RESOLVED);
+    expect(plain!.textContent).not.toContain('Gift');
   });
 
   it('keeps the order the server gave, one row per vault', async () => {

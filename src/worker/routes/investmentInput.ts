@@ -6,14 +6,34 @@
 // is ALWAYS the signed-in person so audit trails record whether the kid or a parent acted.
 import type { Context } from 'hono';
 import type { AppContext } from '../bindings';
-import { findInvestmentTerm, isPresetPrincipalCents } from '../investments';
+import {
+  findInvestmentTerm,
+  isPresetPrincipalCents,
+  isValidGiftPrincipalCents,
+  MAX_GIFT_NOTE_LENGTH,
+} from '../investments';
+import { notifyTimeVaultGifted, runPushInBackground } from '../notify';
+import type { PushSender } from '../push';
 import type { InvestmentBucket } from '../savings';
-import { buyInvestment, cancelInvestment, redeemInvestment } from '../repositories/investments';
+import {
+  buyInvestment,
+  cancelInvestment,
+  dismissGiftedInvestment,
+  giftInvestment,
+  redeemInvestment,
+} from '../repositories/investments';
 
 export interface ParsedBuyInvestmentBody {
   principalCents: number;
   durationDays: number;
   source: InvestmentBucket;
+  clientId: string;
+}
+
+export interface ParsedGiftInvestmentBody {
+  principalCents: number;
+  durationDays: number;
+  giftNote: string | null;
   clientId: string;
 }
 
@@ -54,6 +74,37 @@ export function parseBuyInvestmentBody(raw: unknown): ParsedBuyInvestmentBody | 
   if (clientId.length < 8 || clientId.length > 64) return null;
 
   return { principalCents, durationDays, source, clientId };
+}
+
+/**
+ * Validates the parent's POST /api/admin/kids/:id/investments/gift body: a whole-cent principal
+ * from $1.00 to $1,000.00, a preset term, an optional short message, and a clientId (ADR 0045).
+ */
+export function parseGiftInvestmentBody(raw: unknown): ParsedGiftInvestmentBody | null {
+  if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) return null;
+  const input = raw as Record<string, unknown>;
+  const { principalCents, durationDays, giftNote } = input;
+  const clientId = typeof input.clientId === 'string' ? input.clientId.trim() : '';
+
+  if (!isValidGiftPrincipalCents(principalCents)) return null;
+  if (
+    typeof durationDays !== 'number' ||
+    !Number.isInteger(durationDays) ||
+    !findInvestmentTerm(durationDays)
+  ) {
+    return null;
+  }
+  if (giftNote !== undefined && giftNote !== null && typeof giftNote !== 'string') return null;
+  const cleanNote = typeof giftNote === 'string' ? giftNote.trim() : '';
+  if (cleanNote.length > MAX_GIFT_NOTE_LENGTH) return null;
+  if (clientId.length < 8 || clientId.length > 64) return null;
+
+  return {
+    principalCents,
+    durationDays,
+    giftNote: cleanNote === '' ? null : cleanNote,
+    clientId,
+  };
 }
 
 /**
@@ -101,6 +152,56 @@ export async function handleBuyInvestment(
     );
   }
   if (result.reason === 'invalid_preset') return c.json({ error: 'invalid_input' }, 400);
+  if (result.reason === 'not_found') return c.json({ error: 'not_found' }, 404);
+  return c.json({ error: result.reason }, 409);
+}
+
+/**
+ * Handler for a parent gifting a Time Vault to `kidId` (ADR 0045). The kid is notified by push on
+ * the first write only, never on an idempotent replay.
+ */
+export async function handleGiftInvestment(
+  c: Context<AppContext>,
+  params: { kidId: number; actorId: number; body: ParsedGiftInvestmentBody },
+  push: PushSender,
+): Promise<Response> {
+  const result = await giftInvestment(c.env.DB, {
+    kidId: params.kidId,
+    actorId: params.actorId,
+    principalCents: params.body.principalCents,
+    durationDays: params.body.durationDays,
+    giftNote: params.body.giftNote,
+    clientId: params.body.clientId,
+    now: new Date(),
+  });
+  if (result.ok) {
+    if (!result.replay) {
+      runPushInBackground(
+        c,
+        notifyTimeVaultGifted(c.env.DB, push, {
+          kidId: params.kidId,
+          principalCents: result.principalCents,
+          durationDays: result.durationDays,
+          maturityCents: result.maturityCents,
+          giftNote: result.giftNote,
+        }),
+      );
+    }
+    return c.json(
+      {
+        id: result.investmentId,
+        replay: result.replay,
+        principalCents: result.principalCents,
+        durationDays: result.durationDays,
+        bonusCents: result.bonusCents,
+        maturityCents: result.maturityCents,
+        maturesAt: result.maturesAt,
+        giftNote: result.giftNote,
+      },
+      result.replay ? 200 : 201,
+    );
+  }
+  if (result.reason === 'invalid_input') return c.json({ error: 'invalid_input' }, 400);
   if (result.reason === 'not_found') return c.json({ error: 'not_found' }, 404);
   return c.json({ error: result.reason }, 409);
 }
@@ -163,4 +264,18 @@ export async function handleCancelInvestment(
   }
   if (result.reason === 'not_found') return c.json({ error: 'not_found' }, 404);
   return c.json({ error: result.reason }, 409);
+}
+
+/** Shared handler for dismissing a gifted Time Vault banner from Kid Home (ADR 0045). */
+export async function handleDismissGiftedInvestment(
+  c: Context<AppContext>,
+  params: { investmentId: number; kidId: number },
+): Promise<Response> {
+  const result = await dismissGiftedInvestment(c.env.DB, {
+    investmentId: params.investmentId,
+    kidId: params.kidId,
+    now: new Date(),
+  });
+  if (result.ok) return c.json({ ok: true });
+  return c.json({ error: 'not_found' }, 404);
 }

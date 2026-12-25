@@ -70,6 +70,9 @@ interface KidScreensProps {
   /** The open screen. App.tsx owns it so it survives a trip to My settings. */
   view: KidView;
   onView: (view: KidView) => void;
+  /** Optional controlled Investments sub-pane owned by App.tsx so shortcuts survive re-renders. */
+  investmentsPane?: 'goal' | 'vaults';
+  onInvestmentsPane?: (pane: 'goal' | 'vaults' | undefined) => void;
   /** Active Carbon theme, forwarded to Investments so the Goal chart matches light/dark mode. */
   theme?: AppCarbonTheme;
   /** Opens the read-only Assistant with an optional pre-filled prompt (ADR 0034). */
@@ -88,6 +91,8 @@ export function KidScreens({
   onExit,
   view,
   onView,
+  investmentsPane: controlledPane,
+  onInvestmentsPane,
   theme = 'g100',
   onAskAssistant,
   onOpenAchievements,
@@ -104,9 +109,13 @@ export function KidScreens({
   // Which kid the cached balance header belongs to, so switching preview never flashes the
   // previous kid's Investments badge or ready-to-claim interest tile while the new read loads.
   const [balancePreviewId, setBalancePreviewId] = useState<number | undefined>(previewId);
-  // Set when the weekly goal card on Home sends the kid to the Goal pane. Investments reads it
-  // only when it opens, and any tab tap clears it, so a later visit starts on Savings again.
-  const [investmentsPane, setInvestmentsPane] = useState<'goal' | undefined>(undefined);
+  // Set when a Home card sends the kid straight to the Goal or Time vaults pane. Investments reads
+  // it only when it opens, and any tab tap clears it, so a later visit starts on Savings again.
+  const [localInvestmentsPane, setLocalInvestmentsPane] = useState<'goal' | 'vaults' | undefined>(
+    undefined,
+  );
+  const investmentsPane = onInvestmentsPane ? controlledPane : localInvestmentsPane;
+  const setInvestmentsPane = onInvestmentsPane ?? setLocalInvestmentsPane;
   // Whether the Send money dialog is open. It is mounted only while open, so it starts empty.
   const [sending, setSending] = useState(false);
   // Whether the Request bonus dialog is open. Mounted only while open, so it starts empty.
@@ -277,8 +286,10 @@ export function KidScreens({
       <Tabs
         selectedIndex={KID_VIEWS.indexOf(view)}
         onChange={({ selectedIndex }) => {
+          const next = KID_VIEWS[selectedIndex] ?? view;
+          if (next === view) return;
           setInvestmentsPane(undefined);
-          onView(KID_VIEWS[selectedIndex] ?? view);
+          onView(next);
         }}
       >
         <TabList className="kid-tabs" aria-label="Kid screens">
@@ -298,6 +309,10 @@ export function KidScreens({
                 refresh={refresh}
                 onChanged={() => setRefresh((n) => n + 1)}
                 onOpenAchievements={onOpenAchievements}
+                onOpenVaults={() => {
+                  setInvestmentsPane('vaults');
+                  onView('investments');
+                }}
                 interestReady={{
                   cents: readyInterestCents,
                   weeksCount: readyInterestWeeks,

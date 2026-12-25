@@ -20,6 +20,11 @@ export const INVESTMENT_TERM_PRESETS: readonly InvestmentTermPreset[] = [
 
 export const MAX_ACTIVE_INVESTMENTS = 10;
 
+/** Parent-gifted Time Vault limits, mirroring src/worker/investments.ts (ADR 0045). */
+export const MIN_GIFT_PRINCIPAL_CENTS = 100;
+export const MAX_GIFT_PRINCIPAL_CENTS = 100_000;
+export const MAX_GIFT_NOTE_LENGTH = 140;
+
 /** Canned explainer question used in both the Assistant starter pills and Investments tab link. */
 export const INVESTMENT_EXPLAINER_PROMPT = 'How do Time Vaults and investing work?';
 

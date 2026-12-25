@@ -56,8 +56,11 @@ import { getKidSavingsSummary } from '../repositories/savings';
 import {
   handleBuyInvestment,
   handleCancelInvestment,
+  handleDismissGiftedInvestment,
+  handleGiftInvestment,
   handleRedeemInvestment,
   parseBuyInvestmentBody,
+  parseGiftInvestmentBody,
   parseRedeemInvestmentBody,
 } from './investmentInput';
 import {
@@ -690,6 +693,18 @@ export function createAdminChoreRoutes(push: PushSender = silentPushSender): Hon
     return handleSetAutoSave(c, { kidId: id, config });
   });
 
+  // A parent gifts a Time Vault to a kid (ADR 0045). Unlike the buy route above this is parent-only
+  // money: it never debits the kid, cannot be cancelled early, and sends the kid a push.
+  chores.post('/kids/:id/investments/gift', async (c) => {
+    const id = parseId(c.req.param('id'));
+    const body = parseGiftInvestmentBody(await c.req.json().catch(() => null));
+    if (id === null || !body) return c.json({ error: 'invalid_input' }, 400);
+    if (!(await findActiveKidIds(c.env.DB, [id])).has(id)) {
+      return c.json({ error: 'not_found' }, 404);
+    }
+    return handleGiftInvestment(c, { kidId: id, actorId: c.get('actor').id, body }, push);
+  });
+
   chores.post('/kids/:id/investments', async (c) => {
     const id = parseId(c.req.param('id'));
     const body = parseBuyInvestmentBody(await c.req.json().catch(() => null));
@@ -735,6 +750,17 @@ export function createAdminChoreRoutes(push: PushSender = silentPushSender): Hon
       return c.json({ error: 'not_found' }, 404);
     }
     return handleCancelInvestment(c, { investmentId, kidId: id, actorId: c.get('actor').id });
+  });
+
+  // Parent View-as-kid twin for dismissing a gifted Time Vault banner from Kid Home (ADR 0022, 0045).
+  chores.post('/kids/:id/investments/:investmentId/dismiss-gift', async (c) => {
+    const id = parseId(c.req.param('id'));
+    const investmentId = parseId(c.req.param('investmentId'));
+    if (id === null || investmentId === null) return c.json({ error: 'invalid_input' }, 400);
+    if (!(await findActiveKidIds(c.env.DB, [id])).has(id)) {
+      return c.json({ error: 'not_found' }, 404);
+    }
+    return handleDismissGiftedInvestment(c, { investmentId, kidId: id });
   });
 
   // "View as kid" (ADR 0007): a kid's Home items and purchases, same answer as GET /api/me/home but with the kid

@@ -91,7 +91,7 @@ export function RedeemInvestmentModal({
 
         <div className="invest-preview-box">
           <div className="invest-preview-row">
-            <span>Original principal</span>
+            <span>{cd.isGift ? 'Gifted principal' : 'Original principal'}</span>
             <strong>{formatDollars(cd.principalCents)}</strong>
           </div>
           <div className="invest-preview-row">

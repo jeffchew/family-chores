@@ -379,3 +379,29 @@ export async function notifyMoneyAdjusted(
     data: { type: 'money_adjusted', target: 'home' },
   });
 }
+
+/** Notifies the kid when a parent gifts them a Time Vault (ADR 0045). */
+export async function notifyTimeVaultGifted(
+  db: D1Database,
+  sender: PushSender,
+  input: {
+    kidId: number;
+    principalCents: number;
+    durationDays: number;
+    maturityCents: number;
+    giftNote: string | null;
+  },
+): Promise<void> {
+  const tokens = await listLivePushTokensForUser(db, input.kidId, nowSeconds());
+  if (tokens.length === 0) return;
+  await deliver(db, sender, tokens, {
+    title: 'You got a Time Vault!',
+    body: joinParts([
+      `${formatDollars(input.principalCents)} gift`,
+      `${input.durationDays}-day Time Vault`,
+      `Grows to ${formatDollars(input.maturityCents)}`,
+      clipNote(input.giftNote),
+    ]),
+    data: { type: 'time_vault_gifted', target: 'home' },
+  });
+}

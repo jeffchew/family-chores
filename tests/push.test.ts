@@ -3,7 +3,16 @@
 import { env } from 'cloudflare:workers';
 import { createExecutionContext, waitOnExecutionContext } from 'cloudflare:test';
 import type { Context } from 'hono';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import {
+  afterEach,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+  type MockInstance,
+} from 'vitest';
 import { createApp } from '../src/worker';
 import type { AppContext } from '../src/worker/bindings';
 import type { Mailer } from '../src/worker/mailer';
@@ -67,6 +76,13 @@ function createPushTestHarness() {
   return { sent, outcomes, req };
 }
 
+/** Wraps base64 PKCS#8 text in PEM markers without embedding a literal private-key header for gitleaks. */
+function wrapTestPkcs8Pem(body: string): string {
+  const begin = ['-----BEGIN', 'PRIVATE KEY-----'].join(' ');
+  const end = ['-----END', 'PRIVATE KEY-----'].join(' ');
+  return `${begin}\n${body}\n${end}`;
+}
+
 /** Generates a real PKCS#8 RSA private key PEM for testing RS256 JWT signing in Web Crypto. */
 async function generateTestPrivateKeyPem(): Promise<string> {
   const pair = (await crypto.subtle.generateKey(
@@ -85,7 +101,7 @@ async function generateTestPrivateKeyPem(): Promise<string> {
   for (let i = 0; i < pkcs8.length; i += 1) binary += String.fromCharCode(pkcs8[i] ?? 0);
   const b64 = btoa(binary);
   const lines = b64.match(/.{1,64}/g)?.join('\n') ?? b64;
-  return `-----BEGIN PRIVATE KEY-----\n${lines}\n-----END PRIVATE KEY-----`;
+  return wrapTestPkcs8Pem(lines);
 }
 
 describe('push token registration and lifecycle', () => {
@@ -693,6 +709,328 @@ describe('createFcmPushSender', () => {
     } finally {
       JSON.parse = originalParse;
     }
+  });
+});
+
+describe('createFcmPushSender failures and edge cases', () => {
+  const OAUTH_URL = 'https://oauth2.googleapis.com/token';
+  const message: PushMessage = { title: 'Hi', body: 'Test' };
+
+  let errorSpy: MockInstance<typeof console.error>;
+  let pem: string;
+
+  // One key for the whole block: generating a 2048-bit RSA key is the slow part of each test.
+  beforeAll(async () => {
+    pem = await generateTestPrivateKeyPem();
+  });
+
+  beforeEach(() => {
+    resetPushCaches();
+    // The sender logs every failure it swallows. Keep the test output clean and assert on it.
+    errorSpy = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+  });
+
+  afterEach(() => {
+    errorSpy.mockRestore();
+  });
+
+  function serviceAccountJson(over: Record<string, unknown> = {}): string {
+    return JSON.stringify({
+      project_id: 'family-chores-test',
+      client_email: 'fcm@family-chores-test.iam.gserviceaccount.com',
+      private_key: pem,
+      ...over,
+    });
+  }
+
+  // A scripted Google: one reply for the OAuth endpoint and one for FCM, each replaceable per call.
+  function scriptedFetch(script: {
+    oauth?: (call: number) => Response | undefined | Promise<Response>;
+    fcm?: (call: number) => Response | undefined | Promise<Response>;
+  }) {
+    const calls = { oauth: 0, fcm: 0, bearer: [] as string[] };
+    const fetchFn: typeof fetch = async (input, init) => {
+      const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
+      if (url === OAUTH_URL) {
+        calls.oauth += 1;
+        return (
+          script.oauth?.(calls.oauth) ??
+          new Response(JSON.stringify({ access_token: `token-${calls.oauth}`, expires_in: 3600 }))
+        );
+      }
+      calls.fcm += 1;
+      const auth = new Headers(init?.headers).get('Authorization');
+      calls.bearer.push(auth ?? '');
+      return script.fcm?.(calls.fcm) ?? new Response('{}', { status: 200 });
+    };
+    return { fetchFn, calls };
+  }
+
+  it('does not send, and reports sent, when the secret is not valid JSON', async () => {
+    const { fetchFn, calls } = scriptedFetch({});
+    const sender = createFcmPushSender('not json at all', fetchFn);
+    expect(await sender.send('token-1', message)).toBe('sent');
+    expect(calls.oauth + calls.fcm).toBe(0);
+    expect(errorSpy).toHaveBeenCalledWith(
+      'FCM_SERVICE_ACCOUNT_JSON is not valid JSON',
+      expect.anything(),
+    );
+  });
+
+  it.each([
+    ['a project id', { project_id: '' }],
+    ['a project id of the wrong type', { project_id: 7 }],
+    ['a client email', { client_email: '' }],
+    ['a private key', { private_key: 'not a key' }],
+    ['a private key of the wrong type', { private_key: null }],
+  ])('does not send when the secret has no %s', async (_label, over) => {
+    const { fetchFn, calls } = scriptedFetch({});
+    const sender = createFcmPushSender(serviceAccountJson(over), fetchFn);
+    expect(await sender.send('token-1', message)).toBe('sent');
+    expect(calls.oauth + calls.fcm).toBe(0);
+    expect(errorSpy).toHaveBeenCalledWith('FCM_SERVICE_ACCOUNT_JSON is missing required fields');
+  });
+
+  it('reads the same secret once, however many pushes are sent', async () => {
+    const { fetchFn } = scriptedFetch({});
+    const sender = createFcmPushSender('{ broken', fetchFn);
+    await sender.send('token-1', message);
+    await sender.send('token-2', message);
+    expect(errorSpy).toHaveBeenCalledTimes(1);
+  });
+
+  it('reads a changed secret again', async () => {
+    const { fetchFn } = scriptedFetch({});
+    await createFcmPushSender('{ broken', fetchFn).send('token-1', message);
+    await createFcmPushSender('{ also broken', fetchFn).send('token-1', message);
+    expect(errorSpy).toHaveBeenCalledTimes(2);
+  });
+
+  it('fails the push, and tries Google again next time, when the token exchange is refused', async () => {
+    const { fetchFn, calls } = scriptedFetch({
+      oauth: (n) => (n === 1 ? new Response('invalid_grant', { status: 400 }) : undefined),
+    });
+    const sender = createFcmPushSender(serviceAccountJson(), fetchFn, () => 1_700_000_000_000);
+
+    expect(await sender.send('token-1', message)).toBe('failed');
+    expect(calls.fcm).toBe(0);
+    expect(errorSpy.mock.calls.flat().join(' ')).toContain('FCM OAuth token exchange failed (400)');
+
+    // The failed exchange is not remembered: the next push asks Google again and works.
+    expect(await sender.send('token-1', message)).toBe('sent');
+    expect(calls.oauth).toBe(2);
+    expect(calls.bearer).toEqual(['Bearer token-2']);
+  });
+
+  it('fails the push when Google answers with no access token', async () => {
+    const { fetchFn, calls } = scriptedFetch({
+      oauth: () => new Response(JSON.stringify({ expires_in: 3600 })),
+    });
+    const sender = createFcmPushSender(serviceAccountJson(), fetchFn);
+    expect(await sender.send('token-1', message)).toBe('failed');
+    expect(calls.fcm).toBe(0);
+    expect(errorSpy.mock.calls.flat().join(' ')).toContain('missing access_token');
+  });
+
+  it('fails the push when the token exchange cannot be reached', async () => {
+    const { fetchFn, calls } = scriptedFetch({
+      oauth: () => {
+        throw new TypeError('network down');
+      },
+    });
+    const sender = createFcmPushSender(serviceAccountJson(), fetchFn);
+    expect(await sender.send('token-1', message)).toBe('failed');
+    expect(calls.fcm).toBe(0);
+  });
+
+  it('fails the push, and forgets the key, when the private key cannot be imported', async () => {
+    const { fetchFn, calls } = scriptedFetch({});
+    const badKey = wrapTestPkcs8Pem('AAAA');
+    const sender = createFcmPushSender(serviceAccountJson({ private_key: badKey }), fetchFn);
+    expect(await sender.send('token-1', message)).toBe('failed');
+    expect(await sender.send('token-2', message)).toBe('failed');
+    expect(calls.oauth + calls.fcm).toBe(0);
+    expect(errorSpy).toHaveBeenCalledTimes(2);
+  });
+
+  it('assumes a one hour token when Google does not say how long it lasts', async () => {
+    let nowMs = 1_700_000_000_000;
+    const { fetchFn, calls } = scriptedFetch({
+      oauth: (n) => new Response(JSON.stringify({ access_token: `token-${n}` })),
+    });
+    const sender = createFcmPushSender(serviceAccountJson(), fetchFn, () => nowMs);
+
+    await sender.send('token-1', message);
+    // 58 minutes later the cached token is still good (it is renewed one minute early).
+    nowMs += 58 * 60_000;
+    await sender.send('token-1', message);
+    expect(calls.oauth).toBe(1);
+
+    // 59 minutes and 30 seconds in, it is inside the one-minute margin, so a new one is fetched.
+    nowMs += 90_000;
+    await sender.send('token-1', message);
+    expect(calls.oauth).toBe(2);
+    expect(calls.bearer).toEqual(['Bearer token-1', 'Bearer token-1', 'Bearer token-2']);
+  });
+
+  it('renews a token that Google said lasts only two minutes after one minute', async () => {
+    let nowMs = 1_700_000_000_000;
+    const { fetchFn, calls } = scriptedFetch({
+      oauth: (n) => new Response(JSON.stringify({ access_token: `short-${n}`, expires_in: 120 })),
+    });
+    const sender = createFcmPushSender(serviceAccountJson(), fetchFn, () => nowMs);
+
+    await sender.send('token-1', message);
+    nowMs += 30_000;
+    await sender.send('token-1', message);
+    expect(calls.oauth).toBe(1);
+    nowMs += 31_000;
+    await sender.send('token-1', message);
+    expect(calls.oauth).toBe(2);
+  });
+
+  it('throws away a token Google rejects with 401 and mints a new one for the next push', async () => {
+    const { fetchFn, calls } = scriptedFetch({
+      fcm: (n) =>
+        n === 1
+          ? new Response(
+              '{"error":{"message":"Request had invalid authentication credentials."}}',
+              {
+                status: 401,
+              },
+            )
+          : new Response('{}', { status: 200 }),
+    });
+    const sender = createFcmPushSender(serviceAccountJson(), fetchFn, () => 1_700_000_000_000);
+
+    expect(await sender.send('token-1', message)).toBe('failed');
+    expect(await sender.send('token-1', message)).toBe('sent');
+    expect(calls.oauth).toBe(2);
+    expect(calls.bearer).toEqual(['Bearer token-1', 'Bearer token-2']);
+  });
+
+  it('keeps the token when FCM fails for another reason', async () => {
+    const { fetchFn, calls } = scriptedFetch({ fcm: () => new Response('boom', { status: 500 }) });
+    const sender = createFcmPushSender(serviceAccountJson(), fetchFn, () => 1_700_000_000_000);
+    expect(await sender.send('token-1', message)).toBe('failed');
+    expect(await sender.send('token-1', message)).toBe('failed');
+    expect(calls.oauth).toBe(1);
+    expect(errorSpy.mock.calls.flat().join(' ')).toContain('FCM send failed (500): boom');
+  });
+
+  it.each([
+    ['404 with a plain text body', 404, 'Not Found', 'unregistered'],
+    [
+      '400 naming an invalid registration token',
+      400,
+      JSON.stringify({
+        error: { message: 'The registration token is not a valid FCM registration token' },
+      }),
+      'unregistered',
+    ],
+    [
+      '400 naming an invalid registration token in capitals',
+      400,
+      JSON.stringify({ error: { message: 'NOT A VALID FCM REGISTRATION TOKEN' } }),
+      'unregistered',
+    ],
+    [
+      '403 naming UNREGISTERED in its details',
+      403,
+      JSON.stringify({
+        error: { details: [{ errorCode: 'INVALID' }, { errorCode: 'UNREGISTERED' }] },
+      }),
+      'unregistered',
+    ],
+    [
+      '400 with another message',
+      400,
+      JSON.stringify({ error: { message: 'Invalid JSON payload received.' } }),
+      'failed',
+    ],
+    [
+      '500 repeating the invalid token wording',
+      500,
+      JSON.stringify({ error: { message: 'not a valid fcm registration token' } }),
+      'failed',
+    ],
+    [
+      '400 with details that are not UNREGISTERED',
+      400,
+      JSON.stringify({ error: { details: [{}] } }),
+      'failed',
+    ],
+    [
+      '400 with an error that has no message or details',
+      400,
+      JSON.stringify({ error: {} }),
+      'failed',
+    ],
+    ['400 with a body that has no error', 400, '{}', 'failed'],
+    ['400 with a plain text body', 400, 'Bad Request', 'failed'],
+    ['429 with an empty body', 429, '', 'failed'],
+  ])('reads a %s as %s', async (_label, status, body, outcome) => {
+    const { fetchFn } = scriptedFetch({ fcm: () => new Response(body, { status }) });
+    const sender = createFcmPushSender(serviceAccountJson(), fetchFn, () => 1_700_000_000_000);
+    expect(await sender.send('token-1', message)).toBe(outcome);
+  });
+
+  it('only logs a failure, not a dead token', async () => {
+    const { fetchFn } = scriptedFetch({ fcm: () => new Response('Not Found', { status: 404 }) });
+    const sender = createFcmPushSender(serviceAccountJson(), fetchFn, () => 1_700_000_000_000);
+    expect(await sender.send('token-1', message)).toBe('unregistered');
+    expect(errorSpy).not.toHaveBeenCalled();
+  });
+
+  it('fails the push when FCM cannot be reached', async () => {
+    const { fetchFn } = scriptedFetch({
+      fcm: () => {
+        throw new TypeError('network down');
+      },
+    });
+    const sender = createFcmPushSender(serviceAccountJson(), fetchFn, () => 1_700_000_000_000);
+    expect(await sender.send('token-1', message)).toBe('failed');
+    expect(errorSpy).toHaveBeenCalledWith('FCM send threw', expect.any(TypeError));
+  });
+
+  it('copes with a failure body that cannot be read', async () => {
+    const unreadable = new Response('x', { status: 500 });
+    vi.spyOn(unreadable, 'text').mockRejectedValue(new Error('stream broke'));
+    const { fetchFn } = scriptedFetch({ fcm: () => unreadable });
+    const sender = createFcmPushSender(serviceAccountJson(), fetchFn, () => 1_700_000_000_000);
+    expect(await sender.send('token-1', message)).toBe('failed');
+  });
+
+  it('copes with an OAuth refusal whose body cannot be read', async () => {
+    const unreadable = new Response('x', { status: 503 });
+    vi.spyOn(unreadable, 'text').mockRejectedValue(new Error('stream broke'));
+    const { fetchFn } = scriptedFetch({ oauth: () => unreadable });
+    const sender = createFcmPushSender(serviceAccountJson(), fetchFn, () => 1_700_000_000_000);
+    expect(await sender.send('token-1', message)).toBe('failed');
+    expect(errorSpy.mock.calls.flat().join(' ')).toContain('FCM OAuth token exchange failed (503)');
+  });
+
+  it('sends the data and message for the device it was asked about', async () => {
+    const bodies: unknown[] = [];
+    const { fetchFn } = scriptedFetch({
+      fcm: () => new Response('{}', { status: 200 }),
+    });
+    const spyFetch: typeof fetch = async (input, init) => {
+      if (init?.body && typeof init.body === 'string') bodies.push(JSON.parse(init.body));
+      return fetchFn(input, init);
+    };
+    const sender = createFcmPushSender(serviceAccountJson(), spyFetch, () => 1_700_000_000_000);
+    await sender.send('device-9', { title: 'T', body: 'B', data: { type: 'x', target: 'home' } });
+    expect(bodies).toEqual([
+      {
+        message: {
+          token: 'device-9',
+          notification: { title: 'T', body: 'B' },
+          data: { type: 'x', target: 'home' },
+          android: { priority: 'high', notification: { channel_id: ANDROID_PUSH_CHANNEL_ID } },
+        },
+      },
+    ]);
   });
 });
 

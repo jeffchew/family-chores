@@ -17,12 +17,17 @@ import type {
 } from '../../src/web/api';
 import { callsTo, cardOf, cardOrder, openDialog, pageButtons } from './helpers';
 
-const { apiMock, batchMock } = vi.hoisted(() => ({ apiMock: vi.fn(), batchMock: vi.fn() }));
+const { apiMock, batchMock, giftMock } = vi.hoisted(() => ({
+  apiMock: vi.fn(),
+  batchMock: vi.fn(),
+  giftMock: vi.fn(),
+}));
 
 vi.mock('../../src/web/api', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../src/web/api')>()),
   api: apiMock,
   batchApproveReview: batchMock,
+  giftInvestment: giftMock,
 }));
 
 import { ApiError } from '../../src/web/api';
@@ -149,6 +154,7 @@ async function refreshFromOutside() {
 beforeEach(() => {
   apiMock.mockReset();
   batchMock.mockReset();
+  giftMock.mockReset();
 });
 
 describe('ParentHome loading, empty and error states', () => {
@@ -1144,6 +1150,64 @@ describe('ParentHome staying up to date', () => {
     await act(async () => releases[0]?.({ kids: [kid({ pending: [chore()] })] }));
     expect(screen.queryByText('Dishes')).toBeNull();
     expect(screen.getByText('Nothing waiting for Maya.')).toBeTruthy();
+  });
+});
+
+describe('ParentHome gifting a Time Vault', () => {
+  it('opens the gift dialog for the chosen kid, then confirms and reads the balance again', async () => {
+    const u = user();
+    const server = serve([kid({ id: 1, displayName: 'Maya' }), kid({ id: 2, displayName: 'Sam' })]);
+    giftMock.mockResolvedValue({
+      id: 5,
+      replay: false,
+      principalCents: 1000,
+      durationDays: 30,
+      bonusCents: 100,
+      maturityCents: 1100,
+      maturesAt: 2_000_000_000,
+      giftNote: null,
+    });
+    render(<ParentHome />);
+    await u.click(await screen.findByRole('tab', { name: 'Sam' }));
+    await u.click(await screen.findByLabelText('Gift Time Vault'));
+    const d = openDialog() as HTMLElement;
+    expect(within(d).getByText('Gift a Time Vault to Sam')).toBeTruthy();
+
+    server.set([kid({ id: 1, displayName: 'Maya' }), kid({ id: 2, displayName: 'Sam' })]);
+    const readsBefore = reads().length;
+    await u.click(within(d).getByRole('button', { name: 'Gift $10.00' }));
+    expect(giftMock).toHaveBeenCalledWith(
+      2,
+      expect.objectContaining({ principalCents: 1000, durationDays: 30 }),
+    );
+    await waitFor(() => expect(openDialog()).toBeNull());
+    expect(await screen.findByText('Gifted $10.00 30-day Time Vault to Sam.')).toBeTruthy();
+    await waitFor(() => expect(reads().length).toBeGreaterThan(readsBefore));
+    await u.click(screen.getByRole('button', { name: /close notification/i }));
+    expect(screen.queryByText('Gifted $10.00 30-day Time Vault to Sam.')).toBeNull();
+  });
+
+  it('closes the gift dialog cleanly when cancelled without sending', async () => {
+    const u = user();
+    serve([kid({ id: 1, displayName: 'Maya' })]);
+    render(<ParentHome />);
+    await u.click(await screen.findByLabelText('Gift Time Vault'));
+    const d = openDialog() as HTMLElement;
+    await u.click(within(d).getByRole('button', { name: 'Cancel' }));
+    await waitFor(() => expect(openDialog()).toBeNull());
+    expect(giftMock).not.toHaveBeenCalled();
+  });
+
+  it('hides the Gift Time Vault button when viewing All pending across kids', async () => {
+    const u = user();
+    serve([
+      kid({ id: 1, displayName: 'Maya', pending: [chore({ id: 1 })] }),
+      kid({ id: 2, displayName: 'Sam', pending: [chore({ id: 2 })] }),
+    ]);
+    render(<ParentHome />);
+    expect(await screen.findByLabelText('Gift Time Vault')).toBeTruthy();
+    await u.click(screen.getByRole('tab', { name: 'All (2)' }));
+    expect(screen.queryByLabelText('Gift Time Vault')).toBeNull();
   });
 });
 

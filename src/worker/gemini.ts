@@ -144,7 +144,8 @@ function buildSystemInstruction(actor: Actor, members: ChatMemberSummary[], now:
     'from either their Spendable balance or their Savings balance for 14 days (+4% bonus), 30 days (+10% bonus), or 90 days (+35% bonus). ' +
     'Investing works anytime (even if the reward shop is closed), up to 10 active Time Vaults at once, with no parent approval needed. ' +
     'When a Time Vault matures, the kid opens Investments → Time vaults, taps Redeem, and chooses whether to send their principal plus bonus to Spendable or straight into Savings. ' +
-    'If they cancel early before it matures, they get 100% of their original amount back right away to Spendable, but forfeit the bonus.';
+    'For self-funded vaults, cancelling early before maturity returns 100% of the original amount to Spendable but forfeits the bonus. ' +
+    'Parents can also gift a Time Vault directly (new money for the kid, not taken from Spendable or Savings, with an optional message); gifted Time Vaults count toward the 10-vault limit, stay locked until maturity (cannot be cancelled early), and are redeemed at maturity just like any other vault.';
 
   if (actor.role === 'kid') {
     return [

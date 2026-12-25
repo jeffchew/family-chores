@@ -272,7 +272,7 @@ describe('ledger invariants property test (I1–I6)', () => {
       const pendingRedemptions: { id: number; kid: Caller }[] = [];
       const pendingTransfers: { id: number; sender: Caller }[] = [];
       const pendingBonuses: { id: number; kid: Caller }[] = [];
-      const activeInvestments: { id: number; kid: Caller }[] = [];
+      const activeInvestments: { id: number; kid: Caller; isGift: boolean }[] = [];
       // Savings goals (ADR 0041) are driven by their own PRNG, so the money sequence above is the
       // same as it was before goals existed. A goal never writes money, so every goal call must
       // leave the ledgers and cached balances exactly as they were.
@@ -293,7 +293,7 @@ describe('ledger invariants property test (I1–I6)', () => {
         seq += 1;
         const kid = pick(kids);
         const otherKid = kid.id === ava.id ? ben : ava;
-        const op = randInt(0, 16);
+        const op = randInt(0, 17);
 
         if (op === 0 || op === 1) {
           // Kid submits a chore (may hit cap -> 409).
@@ -483,7 +483,7 @@ describe('ledger invariants property test (I1–I6)', () => {
           });
           if (res.status === 201) {
             const { id } = (await res.json()) as { id: number };
-            activeInvestments.push({ id, kid });
+            activeInvestments.push({ id, kid, isGift: false });
           } else {
             expect(res.status).toBe(409);
           }
@@ -495,7 +495,14 @@ describe('ledger invariants property test (I1–I6)', () => {
             const res = await call('POST', `/api/me/investments/${target.id}/cancel`, {
               as: target.kid,
             });
-            expect(res.status).toBe(200);
+            if (target.isGift) {
+              // Parent-gifted Time Vaults are locked until maturity (ADR 0045).
+              expect(res.status).toBe(409);
+              expect(await res.json()).toEqual({ error: 'gift_locked' });
+              activeInvestments.push(target);
+            } else {
+              expect(res.status).toBe(200);
+            }
           } else {
             // Fast-forward maturity and redeem
             const past = Math.floor(Date.now() / 1000) - 60;
@@ -529,6 +536,23 @@ describe('ledger invariants property test (I1–I6)', () => {
           } else {
             const res = await call('POST', '/api/me/savings/redeem-interest', { as: kid });
             expect([200, 409]).toContain(res.status);
+          }
+        } else if (op === 15) {
+          // Parent gifts a Time Vault (ADR 0045): writes no ledger rows at gift time.
+          const res = await call('POST', `/api/admin/kids/${kid.id}/investments/gift`, {
+            as: parent,
+            body: {
+              clientId: `prop-${seed}-gift-${seq}`,
+              principalCents: pick([250, 500, 1000]),
+              durationDays: pick([14, 30, 90]),
+              giftNote: rand() < 0.5 ? `Gift ${seq}` : undefined,
+            },
+          });
+          if (res.status === 201) {
+            const { id } = (await res.json()) as { id: number };
+            activeInvestments.push({ id, kid, isGift: true });
+          } else {
+            expect(res.status).toBe(409);
           }
         } else {
           // Parent adjustment: add or deduct (deduct may fail 409 insufficient).

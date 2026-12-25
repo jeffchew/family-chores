@@ -57,6 +57,7 @@ import { parseBonusRequestBody, submitBonusRequest } from './bonusRequestInput';
 import {
   handleBuyInvestment,
   handleCancelInvestment,
+  handleDismissGiftedInvestment,
   handleRedeemInvestment,
   parseBuyInvestmentBody,
   parseRedeemInvestmentBody,
@@ -619,6 +620,17 @@ export function createMeRoutes(push: PushSender = silentPushSender): Hono<AppCon
     return handleCancelInvestment(c, { investmentId: id, kidId: actor.id, actorId: actor.id });
   });
 
+  // Dismiss a parent-gifted Time Vault banner from my Home screen (ADR 0045). Kids only; scoped
+  // strictly to actor.id so siblings get 404. Never touches money or the Time Vault itself.
+  me.post('/investments/:id/dismiss-gift', async (c) => {
+    const actor = c.get('actor');
+    const id = Number(c.req.param('id'));
+    if (actor.role !== 'kid' || !Number.isInteger(id) || id <= 0) {
+      return c.json({ error: 'not_found' }, 404);
+    }
+    return handleDismissGiftedInvestment(c, { investmentId: id, kidId: actor.id });
+  });
+
   // My Home history (ADR 0016, 0018, 0019): my chores, reward requests, transfers and bonus
   // requests waiting for a parent, plus the ones decided in the last 30 days. The kid id comes
   // from the session, so a sibling's items cannot be reached (ADR 0003).
@@ -632,6 +644,7 @@ export function createMeRoutes(push: PushSender = silentPushSender): Hono<AppCon
         adjustments: [],
         transfers: [],
         bonusRequests: [],
+        giftedVaults: [],
       });
     }
     return c.json(await kidHomePayload(c.env.DB, actor.id));

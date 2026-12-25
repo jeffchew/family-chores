@@ -12,6 +12,7 @@ import { resolveBuyDate, resolveChoreDate } from '../recurrence';
 import { listKidAdjustments } from '../repositories/adjustments';
 import { listKidBonusRequests } from '../repositories/bonusRequests';
 import { listKidHomeItems } from '../repositories/choreSubmissions';
+import { listUndismissedKidGiftedVaults } from '../repositories/investments';
 import {
   getKidShopState,
   listKidRedemptions,
@@ -149,12 +150,15 @@ export async function kidShopPayload(db: D1Database, kidId: number, day: string)
  */
 export async function kidHomePayload(db: D1Database, kidId: number) {
   const now = new Date();
-  const [items, purchases, adjustments, transfers, bonusRequests] = await Promise.all([
-    listKidHomeItems(db, kidId, now),
-    listKidRedemptions(db, kidId, now),
-    listKidAdjustments(db, kidId, now),
-    listKidTransfers(db, kidId, now),
-    listKidBonusRequests(db, kidId, now),
-  ]);
-  return { items, purchases, adjustments, transfers, bonusRequests };
+  const [items, purchases, adjustments, transfers, bonusRequests, giftedVaults] = await Promise.all(
+    [
+      listKidHomeItems(db, kidId, now),
+      listKidRedemptions(db, kidId, now),
+      listKidAdjustments(db, kidId, now),
+      listKidTransfers(db, kidId, now),
+      listKidBonusRequests(db, kidId, now),
+      listUndismissedKidGiftedVaults(db, kidId),
+    ],
+  );
+  return { items, purchases, adjustments, transfers, bonusRequests, giftedVaults };
 }

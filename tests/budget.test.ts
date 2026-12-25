@@ -279,6 +279,19 @@ describe('request budgets on a seeded household', () => {
     expect(insightsCost.rowsRead).toBeLessThanOrEqual(450);
     expect(insightsCost.rowsWritten).toBe(0);
   });
+
+  it('gifts a Time Vault in a bounded number of D1 queries and rows (ADR 0045)', async () => {
+    const cost = await measure('POST', `/api/admin/kids/${kid.id}/investments/gift`, parent, {
+      principalCents: 1000,
+      durationDays: 30,
+      giftNote: 'Budget check',
+      clientId: 'budget-gift-0001',
+    });
+    expect(cost.status).toBe(201);
+    expect(cost.queries).toBeLessThanOrEqual(5);
+    expect(cost.rowsRead).toBeLessThanOrEqual(30);
+    expect(cost.rowsWritten).toBeLessThanOrEqual(15);
+  });
 });
 
 describe('query plans on the big tables', () => {
@@ -580,5 +593,35 @@ describe('query plans on the big tables', () => {
     );
     expect(scansTable(parentOneTime, 'reward_redemptions')).toBe(false);
     expect(parentOneTime.join('\n')).toContain('reward_redemptions_reward_status');
+  });
+
+  it('reads parent-gifted Time Vaults for Insights through the partial gift index with no temp sort (ADR 0045)', async () => {
+    const giftQuery = await plan(
+      `SELECT kid_id, principal_cents AS delta_cents, 'adjustment' AS type,
+              'investment_gift' AS ref_type, created_at
+       FROM investments
+       WHERE kid_id = ? AND is_gift = 1 AND created_at >= ?
+       ORDER BY created_at DESC
+       LIMIT 2000`,
+      kid.id,
+      1000,
+    );
+    expect(scansTable(giftQuery, 'investments')).toBe(false);
+    expect(giftQuery.join('\n')).toContain('investments_kid_gift_created');
+    expect(giftQuery.join('\n')).not.toContain('TEMP B-TREE');
+
+    const homeGiftQuery = await plan(
+      `SELECT i.id, i.principal_cents, i.duration_days, i.bonus_cents, i.maturity_cents,
+              i.gift_note, i.created_at, i.matures_at, u.display_name AS gifted_by_name
+       FROM investments i
+       JOIN users u ON u.id = i.created_by
+       WHERE i.kid_id = ? AND i.is_gift = 1 AND i.gift_dismissed_at IS NULL AND i.status = 'active'
+       ORDER BY i.created_at DESC, i.id DESC
+       LIMIT 20`,
+      kid.id,
+    );
+    expect(scansTable(homeGiftQuery, 'investments')).toBe(false);
+    expect(homeGiftQuery.join('\n')).toContain('investments_kid_gift_undismissed');
+    expect(homeGiftQuery.join('\n')).not.toContain('TEMP B-TREE');
   });
 });

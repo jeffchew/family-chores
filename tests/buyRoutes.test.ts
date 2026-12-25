@@ -507,6 +507,7 @@ describe('purchases on Home', () => {
       adjustments: [],
       transfers: [],
       bonusRequests: [],
+      giftedVaults: [],
     });
   });
 

@@ -200,6 +200,11 @@ export function App() {
   // Which of a kid's own screens is open (home, chores or rewards, which the kid sees as "Shop").
   // It is used by a signed-in kid and by a parent's preview, and survives a trip to My settings.
   const [kidView, setKidView] = useState<KidView>('home');
+  // Optional sub-pane when a Home shortcut jumps straight to Investments -> Goal or Time vaults.
+  // Kept in App beside kidView so it survives App re-renders through HeaderContainer.
+  const [kidInvestmentsPane, setKidInvestmentsPane] = useState<'goal' | 'vaults' | undefined>(
+    undefined,
+  );
   // Whether the full-screen read-only Gemini assistant overlay is open, plus an optional canned
   // prompt auto-sent on open (for example the Time Vault explainer link on Investments).
   const [chatOpen, setChatOpen] = useState(false);
@@ -495,6 +500,7 @@ export function App() {
       setHistoryKidId(undefined);
       setPreviewKid(null);
       setKidView('home');
+      setKidInvestmentsPane(undefined);
     } finally {
       signingOut.current = false;
     }
@@ -582,6 +588,7 @@ export function App() {
                         // A preview always opens on the kid's first screen. Without this it
                         // inherited the parent's last tab (Rewards showed up as the Shop).
                         setKidView('home');
+                        setKidInvestmentsPane(undefined);
                       }}
                     />
                   </HeaderGlobalBar>
@@ -697,6 +704,8 @@ export function App() {
                       onExit={() => setPreviewKid(null)}
                       view={kidView}
                       onView={setKidView}
+                      investmentsPane={kidInvestmentsPane}
+                      onInvestmentsPane={setKidInvestmentsPane}
                       theme={carbonTheme}
                       onAskAssistant={openAssistantWithPrompt}
                       onOpenAchievements={() => {
@@ -726,6 +735,8 @@ export function App() {
                       me={me}
                       view={kidView}
                       onView={setKidView}
+                      investmentsPane={kidInvestmentsPane}
+                      onInvestmentsPane={setKidInvestmentsPane}
                       theme={carbonTheme}
                       onAskAssistant={openAssistantWithPrompt}
                       onOpenAchievements={() => {

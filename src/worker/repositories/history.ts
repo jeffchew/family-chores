@@ -800,6 +800,7 @@ export async function getParentActivity(
         .prepare(
           `SELECT inv.id, inv.principal_cents, inv.duration_days, inv.bonus_cents,
                   inv.maturity_cents, inv.status, inv.funding_source, inv.payout_destination,
+                  inv.is_gift, inv.gift_note,
                   inv.created_at, inv.matures_at, inv.resolved_at,
                   cr.display_name AS created_by_name,
                   rs.display_name AS resolved_by_name
@@ -820,6 +821,8 @@ export async function getParentActivity(
           status: 'active' | 'redeemed' | 'cancelled';
           funding_source: 'spendable' | 'savings';
           payout_destination: 'spendable' | 'savings' | null;
+          is_gift: number;
+          gift_note: string | null;
           created_at: number;
           matures_at: number;
           resolved_at: number | null;
@@ -831,14 +834,23 @@ export async function getParentActivity(
       for (const r of invRows.slice(0, MAX_ROWS_PER_KID)) {
         const mappedStatus: Exclude<ActivityStatus, 'all'> =
           r.status === 'active' ? 'pending' : r.status === 'redeemed' ? 'approved' : 'rejected';
+        const isGift = r.is_gift === 1;
+        const vaultLabel = isGift ? 'Time Vault gift' : 'Time Vault';
         const title =
           r.status === 'active'
-            ? `${r.duration_days}-day Time Vault`
+            ? `${r.duration_days}-day ${vaultLabel}`
             : r.status === 'redeemed'
-              ? `${r.duration_days}-day Time Vault redeemed`
-              : `${r.duration_days}-day Time Vault cancelled`;
+              ? `${r.duration_days}-day ${vaultLabel} redeemed`
+              : `${r.duration_days}-day ${vaultLabel} cancelled`;
+        // A gift is new money for the kid (ADR 0045), so an active gift shows as a credit.
         const amountCents =
-          r.status === 'active' ? -r.principal_cents : r.status === 'redeemed' ? r.bonus_cents : 0;
+          r.status === 'active'
+            ? isGift
+              ? r.principal_cents
+              : -r.principal_cents
+            : r.status === 'redeemed'
+              ? r.bonus_cents
+              : 0;
         const principalDollars = `$${(r.principal_cents / 100).toFixed(2)}`;
         const maturityDollars = `$${(r.maturity_cents / 100).toFixed(2)}`;
         const bonusDollars = `$${(r.bonus_cents / 100).toFixed(2)}`;
@@ -849,11 +861,16 @@ export async function getParentActivity(
             : r.payout_destination === 'spendable'
               ? ' to Spendable'
               : '';
+        const giftNoteSuffix = r.gift_note ? ` — “${r.gift_note}”` : '';
         const reviewComment =
           r.status === 'active'
-            ? `Locked ${principalDollars}${sourceSuffix} → ${maturityDollars} (+${bonusDollars} bonus)`
+            ? isGift
+              ? `Gifted ${principalDollars} by ${r.created_by_name} → ${maturityDollars} at maturity (+${bonusDollars} bonus)${giftNoteSuffix}`
+              : `Locked ${principalDollars}${sourceSuffix} → ${maturityDollars} (+${bonusDollars} bonus)`
             : r.status === 'redeemed'
-              ? `Returned ${principalDollars} + ${bonusDollars} bonus${destSuffix}`
+              ? isGift
+                ? `Redeemed ${principalDollars} gift + ${bonusDollars} bonus${destSuffix}${giftNoteSuffix}`
+                : `Returned ${principalDollars} + ${bonusDollars} bonus${destSuffix}`
               : `Returned ${principalDollars} to Spendable; forfeited ${bonusDollars} bonus`;
         items.push({
           key: `investment-${r.id}`,

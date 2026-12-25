@@ -1480,6 +1480,29 @@ body {
   margin-block-end: $spacing-05;
 }
 
+.home-gift-vault-banners {
+  display: flex;
+  flex-direction: column;
+  gap: $spacing-03;
+  margin-block-end: $spacing-05;
+}
+
+.gift-vault-banner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: $spacing-04;
+  border-inline-start: $spacing-02 solid var(--cds-support-info);
+}
+
+.gift-vault-banner-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: $spacing-03;
+}
+
 .savings-interest-tile,
 .savings-activity-tile {
   display: flex;

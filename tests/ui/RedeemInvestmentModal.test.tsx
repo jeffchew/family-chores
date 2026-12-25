@@ -35,6 +35,8 @@ function vault(over: Partial<InvestmentCard> = {}): InvestmentCard {
     status: 'active',
     fundingSource: 'spendable',
     payoutDestination: null,
+    isGift: false,
+    giftNote: null,
     createdAt: 0,
     maturesAt: 1,
     resolvedAt: null,
@@ -93,6 +95,12 @@ describe('RedeemInvestmentModal', () => {
     await user.click(button(dialog, 'Send $11.00 to Spendable'));
     expect(mocks.redeemInvestment).toHaveBeenCalledWith(12, 'spendable', undefined);
     await waitFor(() => expect(onDone).toHaveBeenCalledWith(result));
+  });
+
+  it('calls the principal a gift for a parent-gifted vault', () => {
+    const dialog = show({ cd: vault({ isGift: true, giftNote: 'Great job' }) });
+    expect(dialog.getByText('Gifted principal').nextElementSibling?.textContent).toBe('$10.00');
+    expect(dialog.queryByText('Original principal')).toBeNull();
   });
 
   it('shows the balances it would land on', () => {

@@ -8,7 +8,10 @@ import type { AppEnv } from '../src/worker/bindings';
 import type { Mailer } from '../src/worker/mailer';
 import { silentPushSender } from '../src/worker/push';
 import { addDays, localDate } from '../src/worker/recurrence';
-import type { DiagnosticsSnapshot } from '../src/worker/repositories/diagnostics';
+import {
+  getDiagnosticsSnapshot,
+  type DiagnosticsSnapshot,
+} from '../src/worker/repositories/diagnostics';
 import { call, resetAuthTables, signedIn } from './helpers';
 
 const DIAG_TOKEN = 'test-diagnostics-secret-token-value';
@@ -195,6 +198,186 @@ describe('GET /api/diagnostics/snapshot', () => {
       tierLabel: 'Medium',
       requestedValueCents: 50,
       centsAwarded: 50,
+    });
+  });
+});
+
+describe('GET /api/diagnostics/snapshot achievements and defaults', () => {
+  it('lists badge claims, countdown challenges with their chores, and challenge claims', async () => {
+    const parent = await signedIn('parent', 'SecretParentName');
+    const kid = await signedIn('kid', 'SecretKidName');
+    const today = localDate(new Date());
+
+    const choreRes = await call('POST', '/api/admin/chores', {
+      as: parent,
+      body: {
+        title: 'Practice piano',
+        valueCents: 50,
+        maxPerPeriod: 1,
+        kind: 'recurring',
+        cadence: { type: 'daily' },
+        kidIds: [kid.id],
+      },
+    });
+    const { id: choreId } = (await choreRes.json()) as { id: number };
+
+    const badgeRes = await call('POST', '/api/admin/chore-badges', {
+      as: parent,
+      body: {
+        templateId: choreId,
+        metric: 'total_completions',
+        tiers: [{ title: 'First tune', threshold: 1, bonusCents: 200 }],
+      },
+    });
+    expect(badgeRes.status).toBe(201);
+    const { badges } = (await badgeRes.json()) as { badges: { id: number }[] };
+
+    const challengeRes = await call('POST', '/api/admin/challenges', {
+      as: parent,
+      body: {
+        title: 'Practice week',
+        startsOn: today,
+        endsOn: addDays(today, 7),
+        targetCount: 1,
+        bonusCents: 300,
+        choreIds: [choreId],
+      },
+    });
+    expect(challengeRes.status).toBe(201);
+    const { challenge } = (await challengeRes.json()) as { challenge: { id: number } };
+
+    // A second challenge with no chores shows an empty chore list, not a missing one.
+    const emptyRes = await call('POST', '/api/admin/challenges', {
+      as: parent,
+      body: {
+        title: 'Open challenge',
+        startsOn: today,
+        endsOn: addDays(today, 3),
+        targetCount: 2,
+        bonusCents: 100,
+        choreIds: [],
+      },
+    });
+    expect(emptyRes.status).toBe(201);
+    const { challenge: emptyChallenge } = (await emptyRes.json()) as { challenge: { id: number } };
+
+    const list = (await (await call('GET', '/api/me/chores', { as: kid })).json()) as {
+      chores: { id: number }[];
+    };
+    const submitRes = await call('POST', `/api/me/chores/${list.chores[0]!.id}/submit`, {
+      as: kid,
+      body: { clientId: 'diag-claims-1' },
+    });
+    const { id: subId } = (await submitRes.json()) as { id: number };
+    expect(
+      (await call('POST', `/api/admin/submissions/${subId}/approve`, { as: parent, body: {} }))
+        .status,
+    ).toBe(200);
+
+    expect(
+      (await call('POST', `/api/me/achievements/claim-badge/${badges[0]!.id}`, { as: kid })).status,
+    ).toBe(200);
+    expect(
+      (await call('POST', `/api/me/achievements/claim-challenge/${challenge.id}`, { as: kid }))
+        .status,
+    ).toBe(200);
+
+    const res = await fetchSnapshot('/api/diagnostics/snapshot', { token: DIAG_TOKEN });
+    expect(res.status).toBe(200);
+    const data = (await res.json()) as DiagnosticsSnapshot;
+
+    expect(data.choreBadgeClaims).toHaveLength(1);
+    expect(data.choreBadgeClaims[0]).toMatchObject({
+      kidId: kid.id,
+      badgeId: badges[0]!.id,
+      bonusCents: 200,
+    });
+    expect(data.countdownChallenges).toHaveLength(2);
+    expect(data.countdownChallenges.find((c) => c.id === challenge.id)).toMatchObject({
+      title: 'Practice week',
+      targetCount: 1,
+      bonusCents: 300,
+      archived: false,
+      choreIds: [choreId],
+    });
+    expect(data.countdownChallenges.find((c) => c.id === emptyChallenge.id)).toMatchObject({
+      archived: false,
+      choreIds: [],
+    });
+    expect(data.countdownChallengeClaims).toHaveLength(1);
+    expect(data.countdownChallengeClaims[0]).toMatchObject({
+      kidId: kid.id,
+      challengeId: challenge.id,
+      completedCount: 1,
+      bonusCents: 300,
+    });
+  });
+
+  it('looks back 30 days when since is missing or blank', async () => {
+    const today = localDate(new Date());
+    for (const path of ['/api/diagnostics/snapshot', '/api/diagnostics/snapshot?since=']) {
+      const res = await fetchSnapshot(path, { token: DIAG_TOKEN });
+      expect(res.status).toBe(200);
+      const data = (await res.json()) as DiagnosticsSnapshot;
+      expect(data.since).toBe(addDays(today, -30));
+    }
+  });
+
+  it('accepts the oldest and the newest allowed since dates', async () => {
+    const today = localDate(new Date());
+    for (const since of [addDays(today, -365), today]) {
+      const res = await fetchSnapshot(`/api/diagnostics/snapshot?since=${since}`, {
+        token: DIAG_TOKEN,
+      });
+      expect(res.status).toBe(200);
+      expect(((await res.json()) as DiagnosticsSnapshot).since).toBe(since);
+    }
+  });
+
+  it('refuses an Authorization header that is not a bearer token', async () => {
+    const app = createApp(noopMailer, silentPushSender);
+    for (const header of ['Basic abc', `Bearer`, `Bearer   `, DIAG_TOKEN]) {
+      const ctx = createExecutionContext();
+      const res = await app.fetch(
+        new Request('http://localhost/api/diagnostics/snapshot', {
+          headers: { Authorization: header },
+        }),
+        { ...env, DIAGNOSTICS_TOKEN: DIAG_TOKEN },
+        ctx,
+      );
+      await waitOnExecutionContext(ctx);
+      expect(res.status).toBe(401);
+    }
+  });
+});
+
+describe('getDiagnosticsSnapshot', () => {
+  it('returns empty lists and no schema phase when the batch answers without rows', async () => {
+    const statement = { bind: () => statement };
+    const db = {
+      prepare: () => statement,
+      batch: async () => Array.from({ length: 11 }, () => ({})),
+    } as unknown as D1Database;
+
+    const snapshot = await getDiagnosticsSnapshot(db, {
+      since: '2026-01-01',
+      sinceEpoch: 1,
+      now: 2,
+    });
+
+    expect(snapshot).toEqual({
+      generatedAt: 2,
+      since: '2026-01-01',
+      schemaPhase: null,
+      migrations: [],
+      users: [],
+      choreTemplates: [],
+      choreAssignments: [],
+      choreBadges: [],
+      choreBadgeClaims: [],
+      countdownChallenges: [],
+      countdownChallengeClaims: [],
+      submissions: [],
     });
   });
 });

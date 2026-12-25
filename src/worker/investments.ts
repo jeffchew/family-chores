@@ -26,6 +26,13 @@ export const MAX_ACTIVE_INVESTMENTS = 10;
 
 export const SECONDS_PER_DAY = 86_400;
 
+/** Smallest and largest parent-gifted Time Vault principal ($1.00 to $1,000.00, ADR 0045). */
+export const MIN_GIFT_PRINCIPAL_CENTS = 100;
+export const MAX_GIFT_PRINCIPAL_CENTS = 100_000;
+
+/** Longest optional gift message a parent can attach (ADR 0045). */
+export const MAX_GIFT_NOTE_LENGTH = 140;
+
 /** Ledger ref_type values used by investment movements in point_ledger. */
 export const INVESTMENT_REF_BUY = 'investment_buy';
 export const INVESTMENT_REF_CANCEL = 'investment_cancel';
@@ -49,6 +56,16 @@ export function isInvestmentRefType(refType: string): boolean {
 /** Validates a preset principal amount in cents. */
 export function isPresetPrincipalCents(cents: number): boolean {
   return (INVESTMENT_AMOUNT_PRESETS_CENTS as readonly number[]).includes(cents);
+}
+
+/** Validates a parent-gifted principal: whole cents between $1.00 and $1,000.00 (ADR 0045). */
+export function isValidGiftPrincipalCents(cents: unknown): cents is number {
+  return (
+    typeof cents === 'number' &&
+    Number.isInteger(cents) &&
+    cents >= MIN_GIFT_PRINCIPAL_CENTS &&
+    cents <= MAX_GIFT_PRINCIPAL_CENTS
+  );
 }
 
 /** Looks up a preset term by durationDays, or returns null when unsupported. */

@@ -10,14 +10,16 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type {
   HomeAdjustment,
   HomeBonusRequest,
+  HomeGiftedVault,
   HomeItem,
   HomePurchase,
   HomeTransfer,
 } from '../../src/web/api';
 import { callsTo, cardOf, cardOrder, pageButtons } from './helpers';
 
-const { apiMock, banner, interestTile } = vi.hoisted(() => ({
+const { apiMock, dismissGiftMock, banner, interestTile } = vi.hoisted(() => ({
   apiMock: vi.fn(),
+  dismissGiftMock: vi.fn(),
   banner: { last: null as null | { previewId?: number; refresh: number; onClaimed: () => void } },
   interestTile: {
     last: null as null | {
@@ -32,6 +34,7 @@ const { apiMock, banner, interestTile } = vi.hoisted(() => ({
 vi.mock('../../src/web/api', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../src/web/api')>()),
   api: apiMock,
+  dismissGiftedInvestment: dismissGiftMock,
 }));
 vi.mock('../../src/web/views/KidHomeHabitsBanner', () => ({
   KidHomeHabitsBanner: (props: { previewId?: number; refresh: number; onClaimed: () => void }) => {
@@ -63,6 +66,7 @@ interface HomePayload {
   adjustments: HomeAdjustment[];
   transfers: HomeTransfer[];
   bonusRequests?: HomeBonusRequest[];
+  giftedVaults?: HomeGiftedVault[];
 }
 
 const empty: HomePayload = {
@@ -71,6 +75,7 @@ const empty: HomePayload = {
   adjustments: [],
   transfers: [],
   bonusRequests: [],
+  giftedVaults: [],
 };
 
 function chore(over: Partial<HomeItem> = {}): HomeItem {
@@ -158,6 +163,7 @@ async function refreshFromOutside() {
 
 beforeEach(() => {
   apiMock.mockReset();
+  dismissGiftMock.mockReset();
   banner.last = null;
   interestTile.last = null;
 });
@@ -730,5 +736,50 @@ describe('KidHome paging', () => {
     server.set({ items: manyChores(4) });
     await refreshFromOutside();
     await waitFor(() => expect(document.querySelectorAll('.cds--card')).toHaveLength(4));
+  });
+});
+
+describe('KidHome gifted Time Vault banners', () => {
+  const sampleGift: HomeGiftedVault = {
+    id: 42,
+    principalCents: 2000,
+    durationDays: 90,
+    bonusCents: 700,
+    maturityCents: 2700,
+    giftNote: 'Happy birthday!',
+    giftedByName: 'Mom',
+    createdAt: 1000,
+    maturesAt: 8_000_000,
+  };
+
+  it('shows a gifted Time Vault banner even when history is empty, opens Time vaults, and reloads on dismiss', async () => {
+    const u = user();
+    const onOpenVaults = vi.fn();
+    let dismissed = false;
+    apiMock.mockImplementation((method: string, path: string) => {
+      if (method === 'GET' && path === '/api/me/home') {
+        return Promise.resolve({ ...empty, giftedVaults: dismissed ? [] : [sampleGift] });
+      }
+      return Promise.reject(new Error(`unexpected ${method} ${path}`));
+    });
+    dismissGiftMock.mockImplementation(() => {
+      dismissed = true;
+      return Promise.resolve({ ok: true });
+    });
+
+    render(<KidHome kidName="Maya" onOpenVaults={onOpenVaults} />);
+    expect(await screen.findByText('Mom gifted you a $20.00 Time Vault!')).toBeTruthy();
+    expect(screen.getByText('“Happy birthday!”')).toBeTruthy();
+
+    await u.click(screen.getByRole('button', { name: 'View in Time vaults' }));
+    expect(onOpenVaults).toHaveBeenCalledTimes(1);
+
+    const readsBefore = callsTo(apiMock, 'GET').length;
+    await u.click(screen.getByRole('button', { name: 'Dismiss' }));
+    await waitFor(() =>
+      expect(screen.queryByText('Mom gifted you a $20.00 Time Vault!')).toBeNull(),
+    );
+    expect(dismissGiftMock).toHaveBeenCalledWith(42, undefined);
+    await waitFor(() => expect(callsTo(apiMock, 'GET').length).toBeGreaterThan(readsBefore));
   });
 });

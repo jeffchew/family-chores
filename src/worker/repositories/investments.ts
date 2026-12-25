@@ -13,6 +13,7 @@ import {
   INVESTMENT_REF_CANCEL,
   INVESTMENT_REF_PRINCIPAL,
   isPresetPrincipalCents,
+  isValidGiftPrincipalCents,
   MAX_ACTIVE_INVESTMENTS,
   SECONDS_PER_DAY,
 } from '../investments';
@@ -32,6 +33,9 @@ export interface InvestmentCard {
   fundingSource: InvestmentBucket;
   payoutDestination: InvestmentBucket | null;
   status: InvestmentStatus;
+  /** True when a parent paid for this Time Vault (ADR 0045). Gifts cannot be cancelled early. */
+  isGift: boolean;
+  giftNote: string | null;
   createdAt: number;
   maturesAt: number;
   resolvedAt: number | null;
@@ -41,6 +45,18 @@ export interface InvestmentCard {
 export interface KidInvestmentTotals {
   investingCents: number;
   readyInvestmentsCount: number;
+}
+
+export interface HomeGiftedVault {
+  id: number;
+  principalCents: number;
+  durationDays: number;
+  bonusCents: number;
+  maturityCents: number;
+  giftNote: string | null;
+  giftedByName: string;
+  createdAt: number;
+  maturesAt: number;
 }
 
 export interface KidInvestmentsPayload {
@@ -104,7 +120,24 @@ export type CancelInvestmentResult =
       savingsCents: number;
       investingCents: number;
     }
-  | { ok: false; reason: 'not_found' | 'already_matured' | 'not_active' };
+  | { ok: false; reason: 'not_found' | 'already_matured' | 'not_active' | 'gift_locked' };
+
+export type GiftInvestmentResult =
+  | {
+      ok: true;
+      investmentId: number;
+      replay: boolean;
+      principalCents: number;
+      durationDays: number;
+      bonusCents: number;
+      maturityCents: number;
+      maturesAt: number;
+      giftNote: string | null;
+    }
+  | {
+      ok: false;
+      reason: 'invalid_input' | 'not_found' | 'max_active_reached' | 'client_id_conflict';
+    };
 
 interface InvestmentRow {
   id: number;
@@ -117,6 +150,8 @@ interface InvestmentRow {
   funding_source: InvestmentBucket;
   payout_destination: InvestmentBucket | null;
   status: InvestmentStatus;
+  is_gift: number;
+  gift_note: string | null;
   created_at: number;
   matures_at: number;
   resolved_at: number | null;
@@ -134,6 +169,8 @@ function mapRow(r: InvestmentRow, nowEpoch: number): InvestmentCard {
     fundingSource: r.funding_source,
     payoutDestination: r.payout_destination,
     status: r.status,
+    isGift: r.is_gift === 1,
+    giftNote: r.gift_note,
     createdAt: r.created_at,
     maturesAt: r.matures_at,
     resolvedAt: r.resolved_at,
@@ -265,7 +302,7 @@ export async function listKidInvestments(
       .prepare(
         `SELECT id, kid_id, principal_cents, duration_days, bonus_bps, bonus_cents,
                 maturity_cents, funding_source, payout_destination, status,
-                created_at, matures_at, resolved_at
+                is_gift, gift_note, created_at, matures_at, resolved_at
          FROM investments
          WHERE kid_id = ? AND status = 'active'
          ORDER BY CASE WHEN matures_at <= ? THEN 0 ELSE 1 END ASC, matures_at ASC, id ASC
@@ -313,6 +350,74 @@ export async function listKidInvestments(
     serverNow: at,
     active,
   };
+}
+
+/**
+ * Lists active parent-gifted Time Vaults that the kid has not yet dismissed from their Home screen
+ * (ADR 0045). Uses the partial index `investments_kid_gift_undismissed` so empty households read
+ * zero table rows on GET /api/me/home.
+ */
+export async function listUndismissedKidGiftedVaults(
+  db: D1Database,
+  kidId: number,
+): Promise<HomeGiftedVault[]> {
+  const { results } = await db
+    .prepare(
+      `SELECT i.id, i.principal_cents, i.duration_days, i.bonus_cents, i.maturity_cents,
+              i.gift_note, i.created_at, i.matures_at,
+              u.display_name AS gifted_by_name
+       FROM investments i
+       JOIN users u ON u.id = i.created_by
+       WHERE i.kid_id = ? AND i.is_gift = 1 AND i.gift_dismissed_at IS NULL AND i.status = 'active'
+       ORDER BY i.created_at DESC, i.id DESC
+       LIMIT 20`,
+    )
+    .bind(kidId)
+    .all<{
+      id: number;
+      principal_cents: number;
+      duration_days: number;
+      bonus_cents: number;
+      maturity_cents: number;
+      gift_note: string | null;
+      created_at: number;
+      matures_at: number;
+      gifted_by_name: string;
+    }>();
+  return results.map((r) => ({
+    id: r.id,
+    principalCents: r.principal_cents,
+    durationDays: r.duration_days,
+    bonusCents: r.bonus_cents,
+    maturityCents: r.maturity_cents,
+    giftNote: r.gift_note,
+    giftedByName: r.gifted_by_name,
+    createdAt: r.created_at,
+    maturesAt: r.matures_at,
+  }));
+}
+
+/**
+ * Dismisses a parent-gifted Time Vault notification from Kid Home (ADR 0045). Scoped strictly to
+ * `kidId` and `is_gift = 1` so siblings and self-funded vaults answer `not_found` (404).
+ * Idempotent: dismissing an already-dismissed gift preserves the original timestamp and answers ok.
+ * Never touches `point_ledger`, `savings_ledger`, or cached balances.
+ */
+export async function dismissGiftedInvestment(
+  db: D1Database,
+  input: { investmentId: number; kidId: number; now: Date },
+): Promise<{ ok: true } | { ok: false; reason: 'not_found' }> {
+  const at = Math.floor(input.now.getTime() / 1000);
+  const res = await db
+    .prepare(
+      `UPDATE investments
+       SET gift_dismissed_at = COALESCE(gift_dismissed_at, ?)
+       WHERE id = ? AND kid_id = ? AND is_gift = 1`,
+    )
+    .bind(at, input.investmentId, input.kidId)
+    .run();
+  if (res.meta.changes > 0) return { ok: true };
+  return { ok: false, reason: 'not_found' };
 }
 
 /**
@@ -608,10 +713,14 @@ export async function redeemInvestment(
     db
       .prepare(
         `UPDATE investments
-         SET status = 'redeemed', payout_destination = ?, resolved_at = ?, resolved_by = ?
+         SET status = 'redeemed',
+             payout_destination = ?,
+             resolved_at = ?,
+             resolved_by = ?,
+             gift_dismissed_at = CASE WHEN is_gift = 1 THEN COALESCE(gift_dismissed_at, ?) ELSE gift_dismissed_at END
          WHERE id = ? AND kid_id = ? AND status = 'active' AND matures_at <= ?`,
       )
-      .bind(destination, at, actorId, investmentId, kidId, at),
+      .bind(destination, at, actorId, at, investmentId, kidId, at),
     ...creditStatements,
   ]);
 
@@ -662,9 +771,136 @@ export async function redeemInvestment(
 }
 
 /**
+ * Creates a parent-gifted Time Vault for a kid in ONE atomic INSERT (ADR 0045, Issue #36).
+ *
+ * A gift never touches `point_ledger`, `savings_ledger`, or the kid's cached balances, because the
+ * kid does not pay for it (I1 and I7 stay exact). The principal enters the kid's books as earned
+ * income at `created_at` (Insights read it from this row) and `users.balance_cents` /
+ * `users.savings_cents` only change when the kid redeems at maturity, through the same append-only
+ * principal and bonus rows as a self-funded Time Vault. Gifts follow the same 10-active cap.
+ * `funding_source` keeps its default 'spendable' so the existing CHECK constraint is untouched.
+ *
+ * `actorId` is the signed-in parent; it is recorded as `created_by`.
+ */
+export async function giftInvestment(
+  db: D1Database,
+  input: {
+    kidId: number;
+    actorId: number;
+    principalCents: number;
+    durationDays: number;
+    giftNote: string | null;
+    clientId: string;
+    now: Date;
+  },
+): Promise<GiftInvestmentResult> {
+  const { kidId, actorId, principalCents, durationDays, giftNote, clientId } = input;
+  const term = findInvestmentTerm(durationDays);
+  if (!isValidGiftPrincipalCents(principalCents) || !term) {
+    return { ok: false, reason: 'invalid_input' };
+  }
+
+  const bonusCents = computeInvestmentBonusCents(principalCents, term.bonusBps);
+  const maturityCents = principalCents + bonusCents;
+  const at = Math.floor(input.now.getTime() / 1000);
+  const maturesAt = at + durationDays * SECONDS_PER_DAY;
+
+  const insert = await db
+    .prepare(
+      `INSERT INTO investments
+         (kid_id, principal_cents, duration_days, bonus_bps, bonus_cents, maturity_cents,
+          funding_source, status, is_gift, gift_note, client_id, created_by, created_at, matures_at)
+       SELECT u.id, ?, ?, ?, ?, ?, 'spendable', 'active', 1, ?, ?, ?, ?, ?
+       FROM users u
+       WHERE u.id = ? AND u.role = 'kid' AND u.active = 1
+         AND (SELECT COUNT(*) FROM investments WHERE kid_id = u.id AND status = 'active') < ?
+       ON CONFLICT (client_id) DO NOTHING`,
+    )
+    .bind(
+      principalCents,
+      durationDays,
+      term.bonusBps,
+      bonusCents,
+      maturityCents,
+      giftNote,
+      clientId,
+      actorId,
+      at,
+      maturesAt,
+      kidId,
+      MAX_ACTIVE_INVESTMENTS,
+    )
+    .run();
+
+  if (insert.meta.changes > 0) {
+    return {
+      ok: true,
+      investmentId: insert.meta.last_row_id,
+      replay: false,
+      principalCents,
+      durationDays,
+      bonusCents,
+      maturityCents,
+      maturesAt,
+      giftNote,
+    };
+  }
+
+  // Nothing was inserted: an idempotent replay, a client_id conflict, an unknown kid, or the cap.
+  const earlier = await db
+    .prepare(
+      `SELECT id, kid_id, principal_cents, duration_days, bonus_cents, maturity_cents, matures_at,
+              is_gift, gift_note
+       FROM investments
+       WHERE client_id = ?`,
+    )
+    .bind(clientId)
+    .first<{
+      id: number;
+      kid_id: number;
+      principal_cents: number;
+      duration_days: number;
+      bonus_cents: number;
+      maturity_cents: number;
+      matures_at: number;
+      is_gift: number;
+      gift_note: string | null;
+    }>();
+  if (earlier) {
+    if (
+      earlier.is_gift === 1 &&
+      earlier.kid_id === kidId &&
+      earlier.principal_cents === principalCents &&
+      earlier.duration_days === durationDays &&
+      earlier.gift_note === giftNote
+    ) {
+      return {
+        ok: true,
+        investmentId: earlier.id,
+        replay: true,
+        principalCents: earlier.principal_cents,
+        durationDays: earlier.duration_days,
+        bonusCents: earlier.bonus_cents,
+        maturityCents: earlier.maturity_cents,
+        maturesAt: earlier.matures_at,
+        giftNote: earlier.gift_note,
+      };
+    }
+    return { ok: false, reason: 'client_id_conflict' };
+  }
+
+  const kid = await db
+    .prepare(`SELECT id FROM users WHERE id = ? AND role = 'kid' AND active = 1`)
+    .bind(kidId)
+    .first<{ id: number }>();
+  return { ok: false, reason: kid ? 'max_active_reached' : 'not_found' };
+}
+
+/**
  * Cancels an unmatured Time Vault early in ONE atomic batch, returning 100% of original principal
  * to Spendable and forfeiting the bonus. Refuses if the CD has already matured so a kid cannot
- * lose an earned bonus by mistake.
+ * lose an earned bonus by mistake. Parent-gifted Time Vaults are locked until maturity (ADR 0045),
+ * so cancelling one answers `gift_locked`.
  */
 export async function cancelInvestment(
   db: D1Database,
@@ -678,7 +914,7 @@ export async function cancelInvestment(
       .prepare(
         `UPDATE investments
          SET status = 'cancelled', resolved_at = ?, resolved_by = ?
-         WHERE id = ? AND kid_id = ? AND status = 'active' AND matures_at > ?`,
+         WHERE id = ? AND kid_id = ? AND status = 'active' AND matures_at > ? AND is_gift = 0`,
       )
       .bind(at, actorId, investmentId, kidId, at),
     db
@@ -725,10 +961,13 @@ export async function cancelInvestment(
   }
 
   const existing = await db
-    .prepare('SELECT status, matures_at FROM investments WHERE id = ? AND kid_id = ?')
+    .prepare('SELECT status, matures_at, is_gift FROM investments WHERE id = ? AND kid_id = ?')
     .bind(investmentId, kidId)
-    .first<{ status: InvestmentStatus; matures_at: number }>();
+    .first<{ status: InvestmentStatus; matures_at: number; is_gift: number }>();
   if (!existing) return { ok: false, reason: 'not_found' };
+  if (existing.status === 'active' && existing.is_gift === 1 && existing.matures_at > at) {
+    return { ok: false, reason: 'gift_locked' };
+  }
   if (existing.status === 'active' && existing.matures_at <= at) {
     return { ok: false, reason: 'already_matured' };
   }

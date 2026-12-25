@@ -13,7 +13,8 @@
 //   first. Each card shows the kid's comment and has Approve and Reject (Reject asks for an
 //   optional note). Approving a purchase can be refused when the kid no longer has the money; the
 //   request then stays waiting.
-//   Beside the balance, two icon buttons add or deduct money (AdjustMoneyModal, ADR 0020).
+//   Beside the balance, two icon buttons add or deduct money (AdjustMoneyModal, ADR 0020), and a
+//   third gifts the kid a Time Vault (GiftTimeVaultModal, ADR 0045).
 //   A kid's money transfer to the other kid also waits here, under the sender, with Approve and
 //   Reject (spec 5.9, ADR 0021). On the kid's side, a transfer shows as "Sent to" or "Received
 //   from" the other kid's name, and the sender can cancel it while it waits.
@@ -43,7 +44,7 @@ import {
   TextInput,
   preview__BigNumber as BigNumber,
 } from '@carbon/react';
-import { Add, CheckmarkOutline, Subtract, WarningAlt } from '@carbon/icons-react';
+import { Add, CheckmarkOutline, Gift, Subtract, WarningAlt } from '@carbon/icons-react';
 import {
   api,
   ApiError,
@@ -51,6 +52,7 @@ import {
   type BatchApproveItem,
   type HomeAdjustment,
   type HomeBonusRequest,
+  type HomeGiftedVault,
   type HomeItem,
   type HomeKid,
   type HomePurchase,
@@ -75,6 +77,8 @@ import {
   suggestCentsFromDollarsTypo,
 } from '../format';
 import { AdjustMoneyModal } from './AdjustMoneyModal';
+import { GiftTimeVaultModal } from './GiftTimeVaultModal';
+import { KidHomeGiftBanner } from './KidHomeGiftBanner';
 import { KidHomeGoalCard } from './KidHomeGoalCard';
 import { KidHomeHabitsBanner } from './KidHomeHabitsBanner';
 import { KidHomeInterestTile } from './KidHomeInterestTile';
@@ -441,6 +445,7 @@ export function KidHome({
   refresh = 0,
   onChanged,
   onOpenAchievements,
+  onOpenVaults,
   interestReady,
   goalCard,
 }: {
@@ -453,6 +458,8 @@ export function KidHome({
   onChanged?: () => void;
   /** Opens My progress directly to the Achievements tab (ADR 0036). */
   onOpenAchievements?: () => void;
+  /** Opens Investments directly to the Time vaults pane (ADR 0045). */
+  onOpenVaults?: () => void;
   /** Unclaimed weekly Savings interest already read by KidScreens (ADR 0035). */
   interestReady?: {
     cents: number;
@@ -470,6 +477,7 @@ export function KidHome({
   };
 }) {
   const [rows, setRows] = useState<HistoryRow[] | null>(null);
+  const [giftedVaults, setGiftedVaults] = useState<HomeGiftedVault[]>([]);
   const [error, setError] = useState<string | null>(null);
   // Carbon Pagination speaks in a 1-based page and a page size.
   const [page, setPage] = useState(1);
@@ -495,10 +503,12 @@ export function KidHome({
       adjustments: HomeAdjustment[];
       transfers: HomeTransfer[];
       bonusRequests?: HomeBonusRequest[];
+      giftedVaults?: HomeGiftedVault[];
     }>('GET', path).then(
       (data) => {
         if (cancelled) return;
         setError(null);
+        setGiftedVaults(data.giftedVaults ?? []);
         setRows(
           mergeHistory(
             data.items,
@@ -566,6 +576,15 @@ export function KidHome({
     <InlineNotification kind="error" lowContrast hideCloseButton title={error} />
   );
 
+  const giftVaultBanners = (
+    <KidHomeGiftBanner
+      previewId={previewId}
+      gifts={giftedVaults}
+      onDismissed={() => setReload((n) => n + 1)}
+      onOpenVaults={onOpenVaults}
+    />
+  );
+
   const goalNudgeCard = goalCard && (
     <KidHomeGoalCard
       preview={preview}
@@ -609,6 +628,7 @@ export function KidHome({
     return (
       <>
         {loadErrorBanner}
+        {giftVaultBanners}
         {goalNudgeCard}
         {interestClaimTile}
         {habitsBanner}
@@ -626,6 +646,7 @@ export function KidHome({
   return (
     <>
       {loadErrorBanner}
+      {giftVaultBanners}
       {goalNudgeCard}
       {interestClaimTile}
       {habitsBanner}
@@ -880,6 +901,8 @@ export function ParentHome({ onViewHistory }: { onViewHistory?: (kidId: number) 
   const [busy, setBusy] = useState<ReadonlySet<string>>(new Set());
   // Which money dialog is open, or null. The dialog is mounted only while open, so it starts empty.
   const [adjusting, setAdjusting] = useState<'add' | 'deduct' | null>(null);
+  // Whether the "Gift a Time Vault" dialog is open (ADR 0045).
+  const [gifting, setGifting] = useState(false);
   // Lets the parent focus only on duplicate/repeated chores when reviewing a busy queue.
   const [showFlaggedOnly, setShowFlaggedOnly] = useState(false);
 
@@ -1133,10 +1156,33 @@ export function ParentHome({ onViewHistory }: { onViewHistory?: (kidId: number) 
               >
                 <Subtract />
               </IconButton>
+              <IconButton
+                kind="tertiary"
+                size="lg"
+                label="Gift Time Vault"
+                align="bottom"
+                onClick={() => setGifting(true)}
+              >
+                <Gift />
+              </IconButton>
             </div>
           </div>
         )}
       </div>
+      {gifting && !viewingAllKids && (
+        <GiftTimeVaultModal
+          kidId={kid.id}
+          kidName={kid.displayName}
+          onClose={() => setGifting(false)}
+          onDone={(result) => {
+            setGifting(false);
+            setBatchNotice(
+              `Gifted ${formatDollars(result.principalCents)} ${result.durationDays}-day Time Vault to ${kid.displayName}.`,
+            );
+            void load();
+          }}
+        />
+      )}
       {adjusting && !viewingAllKids && (
         <AdjustMoneyModal
           kidId={kid.id}

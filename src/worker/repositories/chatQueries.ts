@@ -1007,6 +1007,8 @@ export async function queryInvestments(
     status: 'active' | 'redeemed' | 'cancelled';
     funding_source: 'spendable' | 'savings';
     payout_destination: 'spendable' | 'savings' | null;
+    is_gift: number;
+    gift_note: string | null;
     created_at: number;
     matures_at: number;
     resolved_at: number | null;
@@ -1037,7 +1039,8 @@ export async function queryInvestments(
       db
         .prepare(
           `SELECT id, kid_id, principal_cents, duration_days, bonus_bps, bonus_cents,
-                  status, funding_source, payout_destination, created_at, matures_at, resolved_at
+                  status, funding_source, payout_destination, is_gift, gift_note,
+                  created_at, matures_at, resolved_at
            FROM investments
            WHERE ${clauses.join(' AND ')}
            ORDER BY CASE status WHEN 'active' THEN 0 ELSE 1 END, matures_at ASC, id DESC
@@ -1124,8 +1127,10 @@ export async function queryInvestments(
       durationDays: r.duration_days,
       bonusPercent: r.bonus_bps / 100,
       status: r.status,
-      fundingSource: r.funding_source,
+      fundingSource: r.is_gift === 1 ? 'parent_gift' : r.funding_source,
       payoutDestination: r.payout_destination,
+      isGift: r.is_gift === 1,
+      giftNote: r.gift_note,
       isReadyToRedeem: r.status === 'active' && r.matures_at <= nowSec,
       createdDate: formatLocalDate(r.created_at),
       maturesDate: formatLocalDate(r.matures_at),

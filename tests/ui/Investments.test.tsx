@@ -5,9 +5,9 @@
 // view reacts to. These tests protect money wording and the rules around it: interest and bonus
 // amounts in dollars, Redeem only when a vault has matured, cancelling early only after typing
 // CANCEL, and the parent-only twin of every call in a "View as kid" preview.
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type {
   InvestmentCard,
   KidInvestmentsResponse,
@@ -22,6 +22,8 @@ const mocks = vi.hoisted(() => ({
   getKidSavings: vi.fn(),
   getKidInvestments: vi.fn(),
   getKidGoal: vi.fn(),
+  completeGoal: vi.fn(),
+  cancelGoal: vi.fn(),
   redeemSavingsInterest: vi.fn(),
   cancelInvestment: vi.fn(),
   playSound: vi.fn(),
@@ -32,18 +34,45 @@ vi.mock('../../src/web/api', async (importOriginal) => ({
   getKidSavings: mocks.getKidSavings,
   getKidInvestments: mocks.getKidInvestments,
   getKidGoal: mocks.getKidGoal,
+  completeGoal: mocks.completeGoal,
+  cancelGoal: mocks.cancelGoal,
   redeemSavingsInterest: mocks.redeemSavingsInterest,
   cancelInvestment: mocks.cancelInvestment,
 }));
 vi.mock('../../src/web/sounds', () => ({ playSound: mocks.playSound, RANDOM_SOUND: 'random' }));
 
-// GoalPane and GoalSetDialog are covered by their own tests; here we use a stub.
+// GoalPane and GoalSetDialog are covered by their own tests. Here they are stand-ins that show
+// what the view gave them and have one button for each way the view reacts to them.
 vi.mock('../../src/web/views/GoalPane', () => ({
-  GoalPane: () => <div data-testid="goal-pane">Goal pane stub</div>,
+  GoalPane: (p: {
+    data: { goal: { id: number } | null };
+    theme?: string;
+    onSetGoal: () => void;
+    onCancelGoal: () => void;
+    onCompleteGoal: () => void;
+  }) => (
+    <div data-testid="goal-pane">
+      <span>{`Goal pane stub goal ${p.data.goal?.id ?? 'none'} theme ${p.theme}`}</span>
+      <button onClick={p.onSetGoal}>set goal</button>
+      <button onClick={p.onCancelGoal}>cancel goal</button>
+      <button onClick={p.onCompleteGoal}>complete goal</button>
+    </div>
+  ),
 }));
 vi.mock('../../src/web/views/GoalSetDialog', () => ({
-  GoalSetDialog: (p: { onClose: () => void }) => (
+  GoalSetDialog: (p: {
+    existingGoal?: { id: number };
+    countedCents: number;
+    plannerInputs?: object;
+    preview?: { id: number };
+    onClose: () => void;
+    onDone: () => void;
+  }) => (
     <div data-testid="goal-set-dialog">
+      <span>
+        {`goal dialog ${p.existingGoal === undefined ? 'new' : `edit ${p.existingGoal.id}`} counted ${p.countedCents} planner ${p.plannerInputs === undefined ? 'none' : 'some'} preview ${p.preview?.id}`}
+      </span>
+      <button onClick={p.onDone}>finish goal dialog</button>
       <button onClick={p.onClose}>close goal dialog</button>
     </div>
   ),
@@ -186,6 +215,8 @@ function vault(over: Partial<InvestmentCard> = {}): InvestmentCard {
     status: 'active',
     fundingSource: 'spendable',
     payoutDestination: null,
+    isGift: false,
+    giftNote: null,
     createdAt: NOW - 10 * DAY,
     maturesAt: NOW + 3 * DAY + 2 * 3600 + 1800,
     resolvedAt: null,
@@ -769,6 +800,46 @@ describe('Investments Time Vaults pane', () => {
     expect(await screen.findByText('From Savings')).toBeTruthy();
   });
 
+  it('marks a parent-gifted vault with a Gift tag and the message, and offers no early cancel', async () => {
+    const u = user();
+    serve(
+      savings(),
+      investments({ active: [vault({ isGift: true, giftNote: 'Great week of chores!' })] }),
+    );
+    renderView();
+    await openVaults(u);
+    expect(await screen.findByText('Gift')).toBeTruthy();
+    expect(screen.getByText('“Great week of chores!”')).toBeTruthy();
+    expect(screen.getByText('Gifted')).toBeTruthy();
+    expect(screen.queryByText('Invested')).toBeNull();
+    expect(pageButton('Redeem').disabled).toBe(true);
+    expect(pageButtons('Cancel')).toHaveLength(0);
+  });
+
+  it('omits the quote block when a gift has no message, and enables Redeem once matured', async () => {
+    const u = user();
+    serve(
+      savings(),
+      investments({
+        active: [
+          vault({
+            isGift: true,
+            giftNote: null,
+            matured: true,
+            maturesAt: NOW - 60,
+          }),
+        ],
+      }),
+    );
+    renderView();
+    await openVaults(u);
+    expect(await screen.findByText('Gift')).toBeTruthy();
+    expect(screen.queryByText('“”')).toBeNull();
+    expect(screen.getByText('Gifted')).toBeTruthy();
+    expect(pageButton('Redeem $11.00').disabled).toBe(false);
+    expect(pageButtons('Cancel')).toHaveLength(0);
+  });
+
   it('allows early cancel but not redeem before maturity', async () => {
     const u = user();
     serve(savings(), investments({ active: [vault()] }));
@@ -1054,6 +1125,10 @@ describe('Investments Time Vaults pane', () => {
         'Good news — this Time Vault already matured! Tap Redeem to collect your bonus.',
       ],
       ['not_active', 'This Time Vault is no longer active.'],
+      [
+        'gift_locked',
+        'A gifted Time Vault stays locked until it matures. Come back then to redeem it.',
+      ],
       ['anything_else', 'Could not cancel this Time Vault. Try again.'],
     ])('explains a %s refusal', async (code, message) => {
       const u = user();
@@ -1090,5 +1165,837 @@ describe('Investments Time Vaults pane', () => {
       await u.click(within(modal).getByRole('button', { name: 'Cancel Time Vault' }));
       expect(await screen.findByText('Could not cancel this Time Vault. Try again.')).toBeTruthy();
     });
+  });
+});
+
+// The countdown timer. The view reads the clock through `window.setInterval`, so these tests stand
+// in for it: they record which timers are running, at what pace, and let a test fire one by hand
+// with the clock set to what it wants. Timers at any other pace are left alone, because Testing
+// Library polls with its own.
+function trackIntervals() {
+  const realSet = window.setInterval.bind(window);
+  const realClear = window.clearInterval.bind(window);
+  const running = new Map<number, { ms: number; tick: () => void }>();
+  const started: number[] = [];
+  let nextId = 9000;
+  vi.spyOn(window, 'setInterval').mockImplementation(((fn: () => void, ms?: number) => {
+    if (ms !== 1000 && ms !== 15_000) return realSet(fn, ms);
+    const id = nextId++;
+    running.set(id, { ms, tick: fn });
+    started.push(ms);
+    return id;
+  }) as typeof window.setInterval);
+  vi.spyOn(window, 'clearInterval').mockImplementation(((id?: number) => {
+    if (id !== undefined && running.has(id)) running.delete(id);
+    else realClear(id);
+  }) as typeof window.clearInterval);
+  return { running, started, paces: () => [...running.values()].map((t) => t.ms) };
+}
+
+describe('Investments countdown timer', () => {
+  afterEach(() => vi.restoreAllMocks());
+
+  async function loaded(sav: KidSavingsResponse, inv: KidInvestmentsResponse) {
+    serve(sav, inv);
+    renderView();
+    await screen.findByText('Savings balance');
+  }
+
+  it('runs no timer when there is nothing to count down to', async () => {
+    const t = trackIntervals();
+    await loaded(savings({ projectedInterestCents: 0 }), investments({ active: [] }));
+    expect(t.started).toEqual([]);
+  });
+
+  it('runs no timer for a payout that is soon but projects no interest', async () => {
+    const t = trackIntervals();
+    await loaded(
+      savings({ projectedInterestCents: 0, nextPayoutAt: NOW + 600 }),
+      investments({ active: [] }),
+    );
+    expect(t.started).toEqual([]);
+  });
+
+  it('ticks every 15 seconds when everything is more than an hour away', async () => {
+    const t = trackIntervals();
+    await loaded(savings(), investments({ active: [vault()] }));
+    expect(t.paces()).toEqual([15_000]);
+  });
+
+  it('ticks every 15 seconds for projected interest that is far off', async () => {
+    const t = trackIntervals();
+    await loaded(
+      savings({ projectedInterestCents: 50, nextPayoutAt: NOW + 3 * DAY }),
+      investments({ active: [] }),
+    );
+    expect(t.paces()).toEqual([15_000]);
+  });
+
+  it.each([
+    ['a vault 1 second away', 1, true],
+    ['a vault exactly an hour away', 3600, true],
+    ['a vault 3601 seconds away', 3601, false],
+    ['a vault that is due this second', 0, false],
+    ['a vault already overdue', -5, false],
+  ])('picks the pace for %s', async (_name, rem, fast) => {
+    const t = trackIntervals();
+    await loaded(savings(), investments({ active: [vault({ maturesAt: NOW + rem })] }));
+    expect(t.paces()).toEqual([fast ? 1000 : 15_000]);
+  });
+
+  it.each([
+    ['1 second away', 1, true],
+    ['exactly an hour away', 3600, true],
+    ['3601 seconds away', 3601, false],
+    ['due this second', 0, false],
+    ['overdue', -5, false],
+  ])('picks the pace for a payout that is %s', async (_name, rem, fast) => {
+    const t = trackIntervals();
+    await loaded(
+      savings({ projectedInterestCents: 50, nextPayoutAt: NOW + rem }),
+      investments({ active: [] }),
+    );
+    expect(t.paces()).toEqual([fast ? 1000 : 15_000]);
+  });
+
+  it('goes fast when any one vault is near, not only when all of them are', async () => {
+    const t = trackIntervals();
+    await loaded(
+      savings(),
+      investments({
+        active: [vault({ id: 1 }), vault({ id: 2, maturesAt: NOW + 600 }), vault({ id: 3 })],
+      }),
+    );
+    expect(t.paces()).toEqual([1000]);
+  });
+
+  it('stays slow when the payout is near but a far vault is the only vault and no interest is due', async () => {
+    const t = trackIntervals();
+    await loaded(
+      savings({ projectedInterestCents: 0, nextPayoutAt: NOW + 600 }),
+      investments({ active: [vault()] }),
+    );
+    expect(t.paces()).toEqual([15_000]);
+  });
+
+  it('keeps exactly one timer through a reload, and none after leaving', async () => {
+    const t = trackIntervals();
+    serve(savings(), investments({ active: [vault()] }));
+    const onChanged = vi.fn();
+    const { rerender, unmount } = render(<Investments refresh={0} onChanged={onChanged} />);
+    await screen.findByText('Savings balance');
+    expect(t.running.size).toBe(1);
+    serve(savings({ savingsCents: 7777 }), investments({ active: [vault()] }));
+    rerender(<Investments refresh={1} onChanged={onChanged} />);
+    await screen.findByText('$77.77');
+    expect(t.running.size).toBe(1);
+    expect(t.started.length).toBe(2);
+    unmount();
+    expect(t.running.size).toBe(0);
+  });
+
+  it('speeds up when a tick brings a vault inside the last hour', async () => {
+    const t = trackIntervals();
+    const clock = vi.spyOn(Date, 'now').mockReturnValue(NOW * 1000);
+    const u = user();
+    serve(savings(), investments({ active: [vault({ maturesAt: NOW + 7200 })] }));
+    renderView();
+    await openVaults(u);
+    expect(await screen.findByText('2h 0m 0s left')).toBeTruthy();
+    expect(t.paces()).toEqual([15_000]);
+    clock.mockReturnValue((NOW + 4000) * 1000);
+    act(() => [...t.running.values()][0]?.tick());
+    expect(await screen.findByText('53m 20s left')).toBeTruthy();
+    expect(t.paces()).toEqual([1000]);
+  });
+
+  it('counts by the server clock, not the device clock, from the first look and on every tick', async () => {
+    const t = trackIntervals();
+    const clock = vi.spyOn(Date, 'now').mockReturnValue(NOW * 1000);
+    const u = user();
+    const ahead = NOW + 7200;
+    serve(
+      savings({ serverNow: ahead }),
+      investments({ serverNow: ahead, active: [vault({ maturesAt: ahead + 1800 })] }),
+    );
+    renderView();
+    await openVaults(u);
+    expect(await screen.findByText('30m 0s left')).toBeTruthy();
+    clock.mockReturnValue((NOW + 600) * 1000);
+    act(() => [...t.running.values()][0]?.tick());
+    expect(await screen.findByText('20m 0s left')).toBeTruthy();
+  });
+});
+
+describe('Investments reloads that overlap', () => {
+  const LOAD_ERROR = 'Could not load your investments. Try again.';
+
+  it('clears the load error when a later read succeeds', async () => {
+    mocks.getKidSavings
+      .mockRejectedValueOnce(new ApiError(500, 'server_error'))
+      .mockResolvedValue(savings());
+    mocks.getKidInvestments.mockResolvedValue(investments());
+    const onChanged = vi.fn();
+    const { rerender } = render(<Investments refresh={0} onChanged={onChanged} />);
+    expect(await screen.findByText(LOAD_ERROR)).toBeTruthy();
+    rerender(<Investments refresh={1} onChanged={onChanged} />);
+    expect(await screen.findByText('Savings balance')).toBeTruthy();
+    expect(screen.queryByText(LOAD_ERROR)).toBeNull();
+  });
+
+  it('ignores a slow read that finishes after a newer one has landed', async () => {
+    let late: (s: KidSavingsResponse) => void = () => undefined;
+    mocks.getKidSavings
+      .mockReturnValueOnce(new Promise((r) => (late = r)))
+      .mockResolvedValue(savings({ savingsCents: 7777 }));
+    mocks.getKidInvestments.mockResolvedValue(investments());
+    const onChanged = vi.fn();
+    const { rerender } = render(<Investments refresh={0} onChanged={onChanged} />);
+    rerender(<Investments refresh={1} onChanged={onChanged} />);
+    expect(await screen.findByText('$77.77')).toBeTruthy();
+    await act(async () => late(savings({ savingsCents: 1111 })));
+    expect(screen.getByText('$77.77')).toBeTruthy();
+    expect(screen.queryByText('$11.11')).toBeNull();
+  });
+
+  it('ignores a slow read that fails after a newer one has landed', async () => {
+    let late: (e: unknown) => void = () => undefined;
+    mocks.getKidSavings
+      .mockReturnValueOnce(new Promise((_r, rej) => (late = rej)))
+      .mockResolvedValue(savings());
+    mocks.getKidInvestments.mockResolvedValue(investments());
+    const onChanged = vi.fn();
+    const { rerender } = render(<Investments refresh={0} onChanged={onChanged} />);
+    rerender(<Investments refresh={1} onChanged={onChanged} />);
+    await screen.findByText('Savings balance');
+    await act(async () => late(new ApiError(500, 'server_error')));
+    expect(screen.queryByText(LOAD_ERROR)).toBeNull();
+    expect(screen.getByText('Savings balance')).toBeTruthy();
+  });
+});
+
+describe('Investments redeeming interest again', () => {
+  const owed = savings({ unclaimedInterestCents: 150, unclaimedWeeksCount: 2 });
+  const paid = { ok: true, redeemedCents: 150, weeksCount: 2, weekKeys: [], savingsCents: 5150 };
+
+  it('clears the last failure as soon as the kid tries again', async () => {
+    const u = user();
+    serve(owed, investments());
+    mocks.redeemSavingsInterest
+      .mockRejectedValueOnce(new TypeError('offline'))
+      .mockResolvedValue(paid);
+    renderView();
+    await u.click(await screen.findByRole('button', { name: 'Redeem $1.50 interest' }));
+    expect(
+      await screen.findByText('Could not redeem your interest right now. Try again.'),
+    ).toBeTruthy();
+    await u.click(screen.getByRole('button', { name: 'Redeem $1.50 interest' }));
+    expect(await screen.findByText(/Redeemed \$1\.50 in weekly interest/)).toBeTruthy();
+    expect(screen.queryByText('Could not redeem your interest right now. Try again.')).toBeNull();
+  });
+
+  it('lets the kid press the button again after a failure', async () => {
+    const u = user();
+    serve(owed, investments());
+    mocks.redeemSavingsInterest.mockRejectedValue(new TypeError('offline'));
+    renderView();
+    await u.click(await screen.findByRole('button', { name: 'Redeem $1.50 interest' }));
+    await screen.findByText('Could not redeem your interest right now. Try again.');
+    await waitFor(() => expect(pageButton('Redeem $1.50 interest').disabled).toBe(false));
+  });
+
+  it('gives the generic message for an API refusal with another code', async () => {
+    const u = user();
+    serveFirstLoadOnly(owed, investments());
+    mocks.redeemSavingsInterest.mockRejectedValue(new ApiError(500, 'server_error'));
+    renderView();
+    await u.click(await screen.findByRole('button', { name: 'Redeem $1.50 interest' }));
+    expect(
+      await screen.findByText('Could not redeem your interest right now. Try again.'),
+    ).toBeTruthy();
+    expect(screen.queryByText('Your weekly interest was already redeemed.')).toBeNull();
+  });
+});
+
+describe('Investments cancelling early, the details', () => {
+  const two = investments({ active: [vault({ id: 8 }), vault({ id: 9 })] });
+  const refund = {
+    ok: true,
+    id: 8,
+    principalCents: 1000,
+    balanceCents: 3000,
+    savingsCents: 5000,
+    investingCents: 0,
+  };
+  const visibleModal = () => document.querySelector<HTMLElement>('.cds--modal.is-visible');
+
+  async function startCancel(u: User, index = 0) {
+    await openVaults(u);
+    const buttons = await screen.findAllByRole('button', { name: 'Cancel' });
+    await u.click(buttons[index] as HTMLElement);
+    const modal = visibleModal();
+    expect(modal).not.toBeNull();
+    return modal as HTMLElement;
+  }
+
+  async function confirm(u: User, modal: HTMLElement) {
+    await u.type(within(modal).getByLabelText('Type CANCEL to confirm'), 'CANCEL');
+    await u.click(within(modal).getByRole('button', { name: 'Cancel Time Vault' }));
+  }
+
+  it('shows the cancel as under way, locks only that vault and will not be dismissed', async () => {
+    const u = user();
+    serve(savings(), two);
+    let finish: () => void = () => undefined;
+    mocks.cancelInvestment.mockReturnValue(new Promise((r) => (finish = () => r(refund))));
+    renderView();
+    const modal = await startCancel(u);
+    await confirm(u, modal);
+
+    const busy = within(modal).getByRole('button', { name: 'Cancelling...' });
+    expect((busy as HTMLButtonElement).disabled).toBe(true);
+    expect(within(modal).queryByRole('button', { name: 'Cancel Time Vault' })).toBeNull();
+    await u.click(within(modal).getByRole('button', { name: 'Keep investing' }));
+    expect(visibleModal()).not.toBeNull();
+    expect(pageButtons('Cancel').map((b) => (b as HTMLButtonElement).disabled)).toEqual([
+      true,
+      false,
+    ]);
+    expect(mocks.cancelInvestment).toHaveBeenCalledTimes(1);
+
+    await act(async () => finish());
+    expect(await screen.findByText(/Time Vault cancelled/)).toBeTruthy();
+    await waitFor(() => expect(visibleModal()).toBeNull());
+    expect(pageButtons('Cancel').map((b) => (b as HTMLButtonElement).disabled)).toEqual([
+      false,
+      false,
+    ]);
+  });
+
+  it('closes the dialog and forgets the phrase after a refusal', async () => {
+    const u = user();
+    serve(savings(), two);
+    mocks.cancelInvestment.mockRejectedValue(new ApiError(409, 'not_active'));
+    renderView();
+    const modal = await startCancel(u);
+    await confirm(u, modal);
+    await screen.findByText('This Time Vault is no longer active.');
+    await waitFor(() => expect(visibleModal()).toBeNull());
+    const again = await startCancel(u);
+    expect((within(again).getByLabelText('Type CANCEL to confirm') as HTMLInputElement).value).toBe(
+      '',
+    );
+  });
+
+  it('clears an earlier refusal when the next cancel goes through', async () => {
+    const u = user();
+    serve(savings(), two);
+    mocks.cancelInvestment
+      .mockRejectedValueOnce(new ApiError(409, 'not_active'))
+      .mockResolvedValue(refund);
+    renderView();
+    await confirm(u, await startCancel(u));
+    await screen.findByText('This Time Vault is no longer active.');
+    await waitFor(() => expect(visibleModal()).toBeNull());
+    await confirm(u, await startCancel(u));
+    expect(await screen.findByText(/Time Vault cancelled/)).toBeTruthy();
+    expect(screen.queryByText('This Time Vault is no longer active.')).toBeNull();
+  });
+
+  it('takes the Redeemed banner away when a vault is cancelled', async () => {
+    const u = user();
+    serve(
+      savings(),
+      investments({
+        active: [vault({ id: 4, matured: true, maturesAt: NOW - 60 }), vault({ id: 8 })],
+      }),
+    );
+    mocks.cancelInvestment.mockResolvedValue(refund);
+    renderView();
+    await openVaults(u);
+    await u.click(await screen.findByRole('button', { name: 'Redeem $11.00' }));
+    await u.click(screen.getByRole('button', { name: 'finish redeem to spendable' }));
+    await screen.findByText('Redeemed $11.00 to Spendable!');
+    await confirm(u, await startCancel(u));
+    expect(await screen.findByText(/Time Vault cancelled/)).toBeTruthy();
+    expect(screen.queryByText('Redeemed $11.00 to Spendable!')).toBeNull();
+  });
+
+  it('gives the generic message for a plain error that only carries a code', async () => {
+    const u = user();
+    serveFirstLoadOnly(savings(), two);
+    mocks.cancelInvestment.mockRejectedValue(
+      Object.assign(new Error('boom'), { code: 'already_matured' }),
+    );
+    renderView();
+    await confirm(u, await startCancel(u));
+    expect(await screen.findByText('Could not cancel this Time Vault. Try again.')).toBeTruthy();
+  });
+
+  it('lets the kid close the cancelled banner', async () => {
+    const u = user();
+    serve(savings(), two);
+    mocks.cancelInvestment.mockResolvedValue(refund);
+    renderView();
+    await confirm(u, await startCancel(u));
+    await screen.findByText(/Time Vault cancelled/);
+    await u.click(screen.getByRole('button', { name: 'close notification' }));
+    expect(screen.queryByText(/Time Vault cancelled/)).toBeNull();
+  });
+
+  describe('clearing the way when a vault is redeemed', () => {
+    const mixed = investments({
+      active: [vault({ id: 4, matured: true, maturesAt: NOW - 60 }), vault({ id: 8 })],
+    });
+
+    it('takes the cancelled banner away when Redeem is pressed', async () => {
+      const u = user();
+      serve(savings(), mixed);
+      mocks.cancelInvestment.mockResolvedValue(refund);
+      renderView();
+      await confirm(u, await startCancel(u));
+      await screen.findByText(/Time Vault cancelled/);
+      await u.click(screen.getByRole('button', { name: 'Redeem $11.00' }));
+      expect(screen.queryByText(/Time Vault cancelled/)).toBeNull();
+    });
+
+    it('takes an earlier error away when Redeem is pressed', async () => {
+      const u = user();
+      serve(savings(), mixed);
+      mocks.cancelInvestment.mockRejectedValue(new ApiError(409, 'not_active'));
+      renderView();
+      await confirm(u, await startCancel(u));
+      await screen.findByText('This Time Vault is no longer active.');
+      await u.click(screen.getByRole('button', { name: 'Redeem $11.00' }));
+      expect(screen.queryByText('This Time Vault is no longer active.')).toBeNull();
+    });
+  });
+});
+
+describe('Investments Goal pane', () => {
+  const withGoal = {
+    ...noGoal,
+    goal: { id: 5 },
+    countedCents: 1234,
+    plannerInputs: { weekly: 100 },
+  };
+  const visibleModal = () => document.querySelector<HTMLElement>('.cds--modal.is-visible');
+  const kid = { id: 9, displayName: 'Maya', avatarVersion: null };
+
+  async function openGoal(u: User) {
+    await u.click(await screen.findByRole('tab', { name: 'Goal' }));
+  }
+
+  it('shows the goal pane only on its own tab, with the goal and the theme', async () => {
+    const u = user();
+    serve(savings(), investments());
+    mocks.getKidGoal.mockResolvedValue(withGoal);
+    renderView({ theme: 'g10' });
+    await screen.findByText('Savings balance');
+    expect(screen.queryByTestId('goal-pane')).toBeNull();
+    await openGoal(u);
+    expect(screen.getByText('Goal pane stub goal 5 theme g10')).toBeTruthy();
+    expect(screen.queryByText('Savings balance')).toBeNull();
+    await openVaults(u);
+    expect(screen.queryByTestId('goal-pane')).toBeNull();
+  });
+
+  it('uses the dark theme unless told otherwise', async () => {
+    const u = user();
+    serve(savings(), investments());
+    renderView();
+    await openGoal(u);
+    expect(screen.getByText('Goal pane stub goal none theme g100')).toBeTruthy();
+  });
+
+  it.each([
+    ['goal', 'Goal pane stub goal none'],
+    ['vaults', 'Currently investing'],
+    ['savings', 'Savings balance'],
+  ] as const)('opens on the %s tab when asked to', async (initialPane, text) => {
+    serve(savings(), investments());
+    renderView({ initialPane });
+    expect(await screen.findByText(new RegExp(text))).toBeTruthy();
+  });
+
+  it('opens the set-goal dialog for a new goal with nothing to edit', async () => {
+    const u = user();
+    serve(savings(), investments());
+    mocks.getKidGoal.mockResolvedValue({ ...noGoal, countedCents: 40, plannerInputs: null });
+    renderView();
+    expect(screen.queryByTestId('goal-set-dialog')).toBeNull();
+    await openGoal(u);
+    await u.click(screen.getByRole('button', { name: 'set goal' }));
+    expect(
+      screen.getByText('goal dialog new counted 40 planner none preview undefined'),
+    ).toBeTruthy();
+  });
+
+  it('opens the set-goal dialog on the current goal, the counted money and the previewed kid', async () => {
+    const u = user();
+    serve(savings(), investments());
+    mocks.getKidGoal.mockResolvedValue(withGoal);
+    renderView({ preview: kid });
+    await openGoal(u);
+    await u.click(screen.getByRole('button', { name: 'set goal' }));
+    expect(screen.getByText('goal dialog edit 5 counted 1234 planner some preview 9')).toBeTruthy();
+  });
+
+  it('closes the set-goal dialog without reading again', async () => {
+    const u = user();
+    serve(savings(), investments());
+    renderView();
+    await openGoal(u);
+    await u.click(screen.getByRole('button', { name: 'set goal' }));
+    await u.click(screen.getByRole('button', { name: 'close goal dialog' }));
+    expect(screen.queryByTestId('goal-set-dialog')).toBeNull();
+    expect(mocks.getKidGoal).toHaveBeenCalledTimes(1);
+  });
+
+  it('closes the set-goal dialog and reads the goal again when it is saved', async () => {
+    const u = user();
+    serve(savings(), investments());
+    renderView();
+    await openGoal(u);
+    await u.click(screen.getByRole('button', { name: 'set goal' }));
+    await u.click(screen.getByRole('button', { name: 'finish goal dialog' }));
+    expect(screen.queryByTestId('goal-set-dialog')).toBeNull();
+    await waitFor(() => expect(mocks.getKidGoal).toHaveBeenCalledTimes(2));
+  });
+
+  describe('completing the goal', () => {
+    it('completes it for the previewed kid, celebrates, reads again and tells the screen above', async () => {
+      const u = user();
+      serve(savings(), investments());
+      mocks.getKidGoal.mockResolvedValue(withGoal);
+      mocks.completeGoal.mockResolvedValue({ ok: true });
+      const { onChanged } = renderView({ preview: kid });
+      await openGoal(u);
+      await u.click(screen.getByRole('button', { name: 'complete goal' }));
+      expect(await screen.findByText('Goal completed! 🎉')).toBeTruthy();
+      expect(mocks.completeGoal).toHaveBeenCalledWith(5, 9);
+      expect(mocks.playSound).toHaveBeenCalledWith('random');
+      expect(onChanged).toHaveBeenCalledTimes(1);
+      await waitFor(() => expect(mocks.getKidGoal).toHaveBeenCalledTimes(2));
+    });
+
+    it('says so when it fails, and does not celebrate', async () => {
+      const u = user();
+      serve(savings(), investments());
+      mocks.getKidGoal.mockResolvedValue(withGoal);
+      mocks.completeGoal.mockRejectedValue(new ApiError(500, 'server_error'));
+      const { onChanged } = renderView();
+      await openGoal(u);
+      await u.click(screen.getByRole('button', { name: 'complete goal' }));
+      expect(await screen.findByText('Could not complete the goal. Try again.')).toBeTruthy();
+      expect(screen.queryByText('Goal completed! 🎉')).toBeNull();
+      expect(mocks.playSound).not.toHaveBeenCalled();
+      expect(onChanged).not.toHaveBeenCalled();
+      expect(mocks.getKidGoal).toHaveBeenCalledTimes(1);
+    });
+
+    it('does nothing when there is no goal to complete', async () => {
+      const u = user();
+      serve(savings(), investments());
+      renderView();
+      await openGoal(u);
+      await u.click(screen.getByRole('button', { name: 'complete goal' }));
+      expect(mocks.completeGoal).not.toHaveBeenCalled();
+      expect(screen.queryByText('Goal completed! 🎉')).toBeNull();
+    });
+
+    it('lets the kid close the banner', async () => {
+      const u = user();
+      serve(savings(), investments());
+      mocks.getKidGoal.mockResolvedValue(withGoal);
+      mocks.completeGoal.mockResolvedValue({ ok: true });
+      renderView();
+      await openGoal(u);
+      await u.click(screen.getByRole('button', { name: 'complete goal' }));
+      await screen.findByText('Goal completed! 🎉');
+      await u.click(screen.getByRole('button', { name: 'close notification' }));
+      expect(screen.queryByText('Goal completed! 🎉')).toBeNull();
+    });
+  });
+
+  describe('cancelling the goal', () => {
+    async function askToCancel(u: User) {
+      await openGoal(u);
+      expect(visibleModal()).toBeNull();
+      await u.click(screen.getByRole('button', { name: 'cancel goal' }));
+      const modal = visibleModal();
+      expect(modal).not.toBeNull();
+      return modal as HTMLElement;
+    }
+
+    it('asks first, and keeps the goal when the kid says keep going', async () => {
+      const u = user();
+      serve(savings(), investments());
+      mocks.getKidGoal.mockResolvedValue(withGoal);
+      renderView();
+      const modal = await askToCancel(u);
+      expect(within(modal).getByText('Cancel your savings goal?')).toBeTruthy();
+      await u.click(within(modal).getByRole('button', { name: 'Keep going' }));
+      await waitFor(() => expect(visibleModal()).toBeNull());
+      expect(mocks.cancelGoal).not.toHaveBeenCalled();
+    });
+
+    it('cancels for the previewed kid, confirms, reads again and tells the screen above', async () => {
+      const u = user();
+      serve(savings(), investments());
+      mocks.getKidGoal.mockResolvedValue(withGoal);
+      mocks.cancelGoal.mockResolvedValue({ ok: true });
+      const { onChanged } = renderView({ preview: kid });
+      const modal = await askToCancel(u);
+      await u.click(within(modal).getByRole('button', { name: 'Yes, cancel goal' }));
+      expect(await screen.findByText('Goal cancelled.')).toBeTruthy();
+      expect(mocks.cancelGoal).toHaveBeenCalledWith(5, 9);
+      expect(onChanged).toHaveBeenCalledTimes(1);
+      await waitFor(() => expect(visibleModal()).toBeNull());
+      await waitFor(() => expect(mocks.getKidGoal).toHaveBeenCalledTimes(2));
+    });
+
+    it('closes the question and says so when it fails', async () => {
+      const u = user();
+      serve(savings(), investments());
+      mocks.getKidGoal.mockResolvedValue(withGoal);
+      mocks.cancelGoal.mockRejectedValue(new ApiError(500, 'server_error'));
+      const { onChanged } = renderView();
+      const modal = await askToCancel(u);
+      await u.click(within(modal).getByRole('button', { name: 'Yes, cancel goal' }));
+      expect(await screen.findByText('Could not cancel the goal. Try again.')).toBeTruthy();
+      await waitFor(() => expect(visibleModal()).toBeNull());
+      expect(screen.queryByText('Goal cancelled.')).toBeNull();
+      expect(onChanged).not.toHaveBeenCalled();
+    });
+
+    it('does nothing when there is no goal to cancel', async () => {
+      const u = user();
+      serve(savings(), investments());
+      renderView();
+      const modal = await askToCancel(u);
+      await u.click(within(modal).getByRole('button', { name: 'Yes, cancel goal' }));
+      expect(mocks.cancelGoal).not.toHaveBeenCalled();
+      expect(screen.queryByText('Goal cancelled.')).toBeNull();
+    });
+  });
+});
+
+describe('Investments banners and dialogs that close', () => {
+  it('lets the kid close the savings banner', async () => {
+    const u = user();
+    serve(savings(), investments());
+    renderView();
+    await u.click(await screen.findByRole('button', { name: 'Deposit' }));
+    await u.click(screen.getByRole('button', { name: 'finish transfer' }));
+    await screen.findByText('Deposited $12.50 into Savings.');
+    await u.click(screen.getByRole('button', { name: 'close notification' }));
+    expect(screen.queryByText('Deposited $12.50 into Savings.')).toBeNull();
+  });
+
+  it('closes the transfer dialog once a deposit is done', async () => {
+    const u = user();
+    serve(savings(), investments());
+    renderView();
+    await u.click(await screen.findByRole('button', { name: 'Deposit' }));
+    await u.click(screen.getByRole('button', { name: 'finish transfer' }));
+    expect(screen.queryByTestId('transfer-modal')).toBeNull();
+  });
+
+  it('closes the redeem dialog once a vault is redeemed', async () => {
+    const u = user();
+    serve(
+      savings(),
+      investments({ active: [vault({ id: 4, matured: true, maturesAt: NOW - 60 })] }),
+    );
+    renderView();
+    await openVaults(u);
+    await u.click(await screen.findByRole('button', { name: 'Redeem $11.00' }));
+    await u.click(screen.getByRole('button', { name: 'finish redeem to savings' }));
+    expect(screen.queryByTestId('redeem-modal')).toBeNull();
+  });
+
+  it('closes the buy dialog when dismissed, and when a vault is opened', async () => {
+    const u = user();
+    serve(savings(), investments({ active: [vault()] }));
+    renderView();
+    await openVaults(u);
+    await u.click(await screen.findByRole('button', { name: 'Open a Time Vault' }));
+    await u.click(screen.getByRole('button', { name: 'close buy' }));
+    expect(screen.queryByTestId('buy-modal')).toBeNull();
+    await u.click(screen.getByRole('button', { name: 'Open a Time Vault' }));
+    await u.click(screen.getByRole('button', { name: 'finish buy' }));
+    expect(screen.queryByTestId('buy-modal')).toBeNull();
+  });
+
+  it('takes the Redeemed banner away once a new vault is opened', async () => {
+    const u = user();
+    serve(
+      savings({ savingsCents: 5000 }),
+      investments({
+        savingsCents: 5000,
+        active: [vault({ id: 4, matured: true, maturesAt: NOW - 60 })],
+      }),
+    );
+    renderView();
+    await openVaults(u);
+    await u.click(await screen.findByRole('button', { name: 'Redeem $11.00' }));
+    await u.click(screen.getByRole('button', { name: 'finish redeem to savings' }));
+    await screen.findByText('Redeemed $11.00 to Savings!');
+    await u.click(screen.getByRole('button', { name: 'Re-invest $10.00' }));
+    await u.click(screen.getByRole('button', { name: 'finish buy' }));
+    expect(screen.queryByText('Redeemed $11.00 to Savings!')).toBeNull();
+  });
+
+  it('starts with no banners, dialogs or notices on either pane', async () => {
+    const u = user();
+    serve(savings(), investments({ active: [vault()] }));
+    renderView();
+    await screen.findByText('Savings balance');
+    expect(document.querySelector('.cds--inline-notification')).toBeNull();
+    for (const id of ['auto-save-modal', 'transfer-modal', 'buy-modal', 'redeem-modal']) {
+      expect(screen.queryByTestId(id)).toBeNull();
+    }
+    expect(screen.queryByTestId('goal-set-dialog')).toBeNull();
+    await openVaults(u);
+    await screen.findByText('Currently investing');
+    expect(document.querySelector('.cds--inline-notification')).toBeNull();
+    expect(screen.queryByText(/Time Vault cancelled/)).toBeNull();
+    expect(screen.queryByText(/^Redeemed /)).toBeNull();
+  });
+});
+
+describe('Investments re-invest after a redeem', () => {
+  const matured = [vault({ id: 4, matured: true, maturesAt: NOW - 60 })];
+
+  it.each([
+    ['savings', 1000, 0, false],
+    ['savings', 999, 5000, true],
+    ['spendable', 0, 1000, false],
+    ['spendable', 5000, 999, true],
+  ] as const)(
+    'redeemed to %s with $%s in Savings and %s spendable: disabled is %s',
+    async (destination, savingsCents, availableCents, disabled) => {
+      const u = user();
+      // The two reads disagree on purpose: the view must use the Savings read.
+      serve(
+        savings({ savingsCents, availableCents }),
+        investments({ active: matured, savingsCents: 0, availableCents: 0 }),
+      );
+      renderView();
+      await openVaults(u);
+      await u.click(await screen.findByRole('button', { name: 'Redeem $11.00' }));
+      await u.click(screen.getByRole('button', { name: `finish redeem to ${destination}` }));
+      await screen.findByText(/^Redeemed \$11\.00 to /);
+      expect(pageButton('Re-invest $10.00').disabled).toBe(disabled);
+    },
+  );
+});
+
+describe('Investments what each dialog is given', () => {
+  it('gives the buy dialog the Savings read’s balances', async () => {
+    const u = user();
+    serve(
+      savings({ availableCents: 2000, savingsCents: 5000 }),
+      investments({ availableCents: 111, savingsCents: 222, active: [] }),
+    );
+    renderView();
+    await openVaults(u);
+    await u.click(await screen.findByRole('button', { name: 'Open a Time Vault' }));
+    expect(screen.getByText(/^buy spendable 2000 savings 5000 /)).toBeTruthy();
+  });
+
+  it.each([
+    ['a vault the Worker flagged ready, with time still on the clock', true, NOW + 600, true],
+    ['a vault whose time is exactly now', false, NOW, true],
+    ['a vault one second from ready', false, NOW + 1, false],
+  ])('treats %s correctly', async (_name, matured, maturesAt, ready) => {
+    const u = user();
+    serve(savings(), investments({ active: [vault({ matured, maturesAt })] }));
+    renderView();
+    await openVaults(u);
+    await screen.findByText('At maturity');
+    expect(pageButton(ready ? 'Redeem $11.00' : 'Redeem').disabled).toBe(!ready);
+    expect(screen.queryAllByText('Ready to redeem!').length).toBe(ready ? 1 : 0);
+    if (ready) expect(screen.getByRole('tab', { name: 'Time vaults (1)' })).toBeTruthy();
+    else expect(screen.getByRole('tab', { name: 'Time vaults' })).toBeTruthy();
+  });
+});
+
+describe('Investments auto-save tile and activity tags', () => {
+  const tagOf = (text: string) => screen.getByText(text).closest('.cds--tag');
+
+  it.each([
+    ['savings', 'off', 0, 'Off', 'cds--tag--gray', 'Set up auto-save'],
+    ['savings', 'percent', 25, '25% of earnings', 'cds--tag--green', 'Edit auto-save'],
+    ['vaults', 'off', 0, 'Off', 'cds--tag--gray', 'Set up auto-save'],
+    ['vaults', 'percent', 25, '25% of earnings', 'cds--tag--green', 'Edit auto-save'],
+    ['vaults', 'keep_spendable', 500, 'Keep $5.00', 'cds--tag--green', 'Edit auto-save'],
+  ] as const)(
+    'on the %s pane, %s %s shows %j in %s with a %j button',
+    async (pane, mode, value, label, colour, button) => {
+      const u = user();
+      serve(savings({ autoSave: { mode, value } }), investments());
+      renderView();
+      if (pane === 'vaults') await openVaults(u);
+      await screen.findByText(label);
+      expect(tagOf(label)?.classList.contains(colour)).toBe(true);
+      await u.click(pageButton(button));
+      expect(screen.getByTestId('auto-save-modal')).toBeTruthy();
+    },
+  );
+
+  it('describes the rule on the vaults pane too', async () => {
+    const u = user();
+    serve(savings({ autoSave: { mode: 'percent', value: 25 } }), investments());
+    renderView();
+    await openVaults(u);
+    expect(
+      await screen.findByText(
+        'Automatically moves 25% of approved chore and bonus earnings straight into Savings.',
+      ),
+    ).toBeTruthy();
+  });
+
+  it('colours a zero change green and a withdrawal grey', async () => {
+    serve(
+      savings({
+        recentActivity: [
+          activity({ id: 1, deltaCents: 500 }),
+          activity({ id: 2, deltaCents: 0 }),
+          activity({ id: 3, type: 'withdraw', deltaCents: -300 }),
+        ],
+      }),
+      investments(),
+    );
+    renderView();
+    await screen.findByText('Recent Savings activity');
+    const tags = Array.from(document.querySelectorAll('.invest-insight-row .cds--tag'));
+    expect(tags.map((t) => t.textContent)).toEqual(['+$5.00', '+$0.00', '-$3.00']);
+    expect(tags.map((t) => t.classList.contains('cds--tag--green'))).toEqual([true, true, false]);
+    expect(tags.map((t) => t.classList.contains('cds--tag--gray'))).toEqual([false, false, true]);
+  });
+
+  it('opens the first deposit from the invitation when there is spendable money', async () => {
+    const u = user();
+    serve(savings({ recentActivity: [], availableCents: 1 }), investments());
+    renderView();
+    await screen.findByText('Start growing your Savings');
+    expect(pageButton('Make your first deposit').disabled).toBe(false);
+    await u.click(pageButton('Make your first deposit'));
+    expect(screen.getByText('deposit spendable 1 savings 5000')).toBeTruthy();
+  });
+
+  it('keeps the page where it is when an assistant link is followed', async () => {
+    const u = user();
+    serve(savings(), investments());
+    renderView({ onAskAssistant: vi.fn() });
+    expect(fireEvent.click(await screen.findByText('Questions about how Savings works?'))).toBe(
+      false,
+    );
+    await openVaults(u);
+    expect(fireEvent.click(await screen.findByText('Questions about how Time Vaults work?'))).toBe(
+      false,
+    );
   });
 });

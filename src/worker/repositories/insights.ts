@@ -118,6 +118,9 @@ export interface InvestmentInsightItem {
   bonusCents: number;
   maturityCents: number;
   status: InvestmentStatus;
+  /** True for a parent-gifted Time Vault (ADR 0045). */
+  isGift: boolean;
+  giftNote: string | null;
   createdAt: number;
   maturesAt: number;
   resolvedAt: number | null;
@@ -698,21 +701,39 @@ export async function getParentInsightsOverview(
              LIMIT ${MAX_ROWS_PER_KID}`,
           )
           .bind(kid.id, startEpoch),
+        // Parent-gifted Time Vault principal counts as earned when gifted (ADR 0045); the gift
+        // itself never writes a ledger row, so it is synthesized here.
+        db
+          .prepare(
+            `SELECT kid_id, principal_cents AS delta_cents, 'adjustment' AS type,
+                    'investment_gift' AS ref_type, created_at
+             FROM investments
+             WHERE kid_id = ? AND is_gift = 1 AND created_at >= ?
+             ORDER BY created_at DESC
+             LIMIT ${MAX_ROWS_PER_KID}`,
+          )
+          .bind(kid.id, startEpoch),
       );
     }
 
     const batchResults = await db.batch(statements);
     for (let i = 0; i < scopedKids.length; i += 1) {
       const kid = scopedKids[i]!;
-      const base = i * 6;
+      const base = i * 7;
       const kidLedger = (batchResults[base]?.results ?? []) as LedgerRow[];
       const kidChores = (batchResults[base + 1]?.results ?? []) as ApprovedChoreRow[];
       const kidRedemptions = (batchResults[base + 2]?.results ?? []) as ApprovedRedemptionRow[];
       const kidAdjustments = (batchResults[base + 3]?.results ?? []) as AdjustmentRow[];
       const kidSavingsInterest = (batchResults[base + 4]?.results ?? []) as LedgerRow[];
       const kidSavingsCdBonuses = (batchResults[base + 5]?.results ?? []) as LedgerRow[];
+      const kidGifts = (batchResults[base + 6]?.results ?? []) as LedgerRow[];
 
-      const combinedLedger = [...kidLedger, ...kidSavingsInterest, ...kidSavingsCdBonuses];
+      const combinedLedger = [
+        ...kidLedger,
+        ...kidSavingsInterest,
+        ...kidSavingsCdBonuses,
+        ...kidGifts,
+      ];
       const windowLedger =
         endEpoch === null ? combinedLedger : combinedLedger.filter((r) => r.created_at < endEpoch);
       ledgerByKid.set(kid.id, combinedLedger);
@@ -909,6 +930,7 @@ export async function getKidInsights(
     batchInvestingRes,
     savingsInterestRes,
     savingsCdBonusesRes,
+    giftsRes,
   ] = await db.batch([
     db
       .prepare(
@@ -987,12 +1009,24 @@ export async function getKidInsights(
          LIMIT ${MAX_ROWS_PER_KID}`,
       )
       .bind(kidId, ledgerFetchStart),
+    // Parent-gifted principal counts as earned at gift time (ADR 0045); no ledger row exists.
+    db
+      .prepare(
+        `SELECT kid_id, principal_cents AS delta_cents, 'adjustment' AS type,
+                'investment_gift' AS ref_type, created_at
+         FROM investments
+         WHERE kid_id = ? AND is_gift = 1 AND created_at >= ?
+         ORDER BY created_at DESC
+         LIMIT ${MAX_ROWS_PER_KID}`,
+      )
+      .bind(kidId, ledgerFetchStart),
   ]);
 
   const allLedger = [
     ...((ledgerRes?.results ?? []) as LedgerRow[]),
     ...((savingsInterestRes?.results ?? []) as LedgerRow[]),
     ...((savingsCdBonusesRes?.results ?? []) as LedgerRow[]),
+    ...((giftsRes?.results ?? []) as LedgerRow[]),
   ];
   const choreRows = (choresRes?.results ?? []) as ApprovedChoreRow[];
   const redemptionRows = (redemptionsRes?.results ?? []) as ApprovedRedemptionRow[];
@@ -1085,6 +1119,8 @@ interface RawInvestmentRow {
   bonus_cents: number;
   maturity_cents: number;
   status: InvestmentStatus;
+  is_gift: number;
+  gift_note: string | null;
   created_at: number;
   matures_at: number;
   resolved_at: number | null;
@@ -1152,6 +1188,8 @@ function toInvestmentInsightItem(
     bonusCents: r.bonus_cents,
     maturityCents: r.maturity_cents,
     status: r.status,
+    isGift: r.is_gift === 1,
+    giftNote: r.gift_note,
     createdAt: r.created_at,
     maturesAt: r.matures_at,
     resolvedAt: r.resolved_at,
@@ -1186,7 +1224,7 @@ export async function getParentInvestmentInsights(
         db
           .prepare(
             `SELECT id, kid_id, principal_cents, duration_days, bonus_bps, bonus_cents,
-                    maturity_cents, status, created_at, matures_at, resolved_at
+                    maturity_cents, status, is_gift, gift_note, created_at, matures_at, resolved_at
              FROM investments
              WHERE kid_id = ?
              ORDER BY created_at DESC, id DESC
@@ -1393,7 +1431,7 @@ export async function getKidInvestmentInsights(
     db
       .prepare(
         `SELECT id, kid_id, principal_cents, duration_days, bonus_bps, bonus_cents,
-                maturity_cents, status, created_at, matures_at, resolved_at
+                maturity_cents, status, is_gift, gift_note, created_at, matures_at, resolved_at
          FROM investments
          WHERE kid_id = ?
          ORDER BY created_at DESC, id DESC

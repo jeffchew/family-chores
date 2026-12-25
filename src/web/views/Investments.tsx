@@ -92,6 +92,9 @@ function cancelErrorMessage(e: unknown): string {
       return 'Good news — this Time Vault already matured! Tap Redeem to collect your bonus.';
     }
     if (e.code === 'not_active') return 'This Time Vault is no longer active.';
+    if (e.code === 'gift_locked') {
+      return 'A gifted Time Vault stays locked until it matures. Come back then to redeem it.';
+    }
   }
   return 'Could not cancel this Time Vault. Try again.';
 }
@@ -712,16 +715,27 @@ export function Investments({
                             {formatCountdown(remainingSec)}
                           </Tag>
                         )}
-                        {cd.fundingSource === 'savings' && (
+                        {cd.isGift && (
+                          <Tag size="sm" type="purple" renderIcon={Gift}>
+                            Gift
+                          </Tag>
+                        )}
+                        {!cd.isGift && cd.fundingSource === 'savings' && (
                           <Tag size="sm" type="gray">
                             From Savings
                           </Tag>
                         )}
                       </div>
 
+                      {cd.isGift && cd.giftNote && (
+                        <p className="chore-meta">&ldquo;{cd.giftNote}&rdquo;</p>
+                      )}
+
                       <div className="invest-card-amounts">
                         <div>
-                          <span className="invest-amount-label">Invested</span>
+                          <span className="invest-amount-label">
+                            {cd.isGift ? 'Gifted' : 'Invested'}
+                          </span>
                           <strong>{formatDollars(cd.principalCents)}</strong>
                         </div>
                         <div>
@@ -759,7 +773,7 @@ export function Investments({
                           {isMatured ? `Redeem ${formatDollars(cd.maturityCents)}` : 'Redeem'}
                         </Button>
                       </Card.Action>
-                      {!isMatured && (
+                      {!isMatured && !cd.isGift && (
                         <Card.Action>
                           <Button
                             kind="ghost"

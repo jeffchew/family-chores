@@ -110,6 +110,9 @@ function InvestmentInsightRow({
             {formatDollars(item.principalCents)} &rarr; {formatDollars(item.maturityCents)}{' '}
             <span className="chore-meta">({item.durationDays}d)</span>
           </div>
+          {item.isGift && item.giftNote && (
+            <div className="chore-meta">&ldquo;{item.giftNote}&rdquo;</div>
+          )}
           <div className="chore-meta">
             {item.status === 'active'
               ? item.matured
@@ -122,6 +125,11 @@ function InvestmentInsightRow({
         </div>
       </div>
       <div className="invest-insight-tags">
+        {item.isGift && (
+          <Tag size="sm" type="purple">
+            Gift
+          </Tag>
+        )}
         {item.status === 'active' ? (
           item.matured ? (
             <Tag size="sm" type="teal">

@@ -291,6 +291,25 @@ describe('demo mode enabled (DEMO_MODE = "true")', () => {
     });
     expect(limited.status).toBe(429);
   });
+  it('answers 503 demo_unavailable, with no session, when the persona has not been seeded', async () => {
+    await resetAuthTables();
+    const res = await callWithEnv('POST', '/api/auth/demo', {
+      envOverrides: DEMO_ENV,
+      body: { persona: 'parent' },
+    });
+    expect(res.status).toBe(503);
+    expect(await res.json()).toEqual({ error: 'demo_unavailable' });
+    expect(res.headers.get('Set-Cookie')).toBeNull();
+  });
+
+  it('ignores a body that is not a JSON object when picking a persona', async () => {
+    const res = await callWithEnv('POST', '/api/auth/demo', {
+      envOverrides: DEMO_ENV,
+      body: 'parent',
+    });
+    expect(res.status).toBe(400);
+    expect(await res.json()).toEqual({ error: 'invalid_input' });
+  });
 
   it('switches demo personas via POST /api/me/demo-switch and revokes the old session', async () => {
     const loginRes = await callWithEnv('POST', '/api/auth/demo', {
