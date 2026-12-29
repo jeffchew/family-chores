@@ -459,7 +459,7 @@ describe('demo mode enabled (DEMO_MODE = "true")', () => {
     expect(leoHome.pending.length).toBe(1);
     expect(leoHome.pendingTransfers.length).toBe(1);
 
-    // Maya kid endpoints: chores, rewards, savings, investments, goal, achievements.
+    // Maya kid endpoints: chores, rewards, savings, investments, goal, achievements, profiles.
     const mayaCookie = cookieFrom(
       await callWithEnv('POST', '/api/auth/demo', {
         envOverrides: DEMO_ENV,
@@ -474,10 +474,60 @@ describe('demo mode enabled (DEMO_MODE = "true")', () => {
       '/api/me/investments',
       '/api/me/goal',
       '/api/me/achievements',
+      '/api/profiles',
     ]) {
       const res = await callWithEnv('GET', path, { envOverrides: DEMO_ENV, cookie: mayaCookie });
       expect(res.status, path).toBe(200);
     }
+
+    // Verify seeded kid profiles, equipped titles, and pinned showcase badges (ADR 0046).
+    const mayaProfileRes = await callWithEnv('GET', '/api/profiles/2', {
+      envOverrides: DEMO_ENV,
+      cookie: mayaCookie,
+    });
+    expect(mayaProfileRes.status).toBe(200);
+    const mayaProfile = (await mayaProfileRes.json()) as {
+      kid: { featuredTitle: string | null; pinnedBadges: { key: string }[] };
+      seasons: { seasonLabel: string }[];
+    };
+    expect(mayaProfile.kid.featuredTitle).toBe('Melody Maker');
+    expect(mayaProfile.kid.pinnedBadges.map((b) => b.key)).toEqual([
+      'challenge:2',
+      'badge:6',
+      'badge:1',
+    ]);
+    expect(mayaProfile.seasons[0]?.seasonLabel).toBe('Winter 2027');
+
+    // Verify Leo's undismissed parent-gifted Time Vault and equipped title (ADR 0045 & ADR 0046).
+    const leoCookie = cookieFrom(
+      await callWithEnv('POST', '/api/auth/demo', {
+        envOverrides: DEMO_ENV,
+        body: { persona: 'kid_2' },
+      }),
+    );
+    const leoHomeRes = await callWithEnv('GET', '/api/me/home', {
+      envOverrides: DEMO_ENV,
+      cookie: leoCookie,
+    });
+    expect(leoHomeRes.status).toBe(200);
+    const leoKidHome = (await leoHomeRes.json()) as {
+      giftedVaults: { principalCents: number; giftNote: string | null }[];
+    };
+    expect(leoKidHome.giftedVaults).toHaveLength(1);
+    expect(leoKidHome.giftedVaults[0]).toMatchObject({
+      principalCents: 1000,
+      giftNote: 'Way to go on your reading streak!',
+    });
+
+    const leoProfileRes = await callWithEnv('GET', '/api/profiles/3', {
+      envOverrides: DEMO_ENV,
+      cookie: leoCookie,
+    });
+    expect(leoProfileRes.status).toBe(200);
+    const leoProfile = (await leoProfileRes.json()) as {
+      kid: { featuredTitle: string | null };
+    };
+    expect(leoProfile.kid.featuredTitle).toBe('Snowy Page Turner');
   });
 });
 

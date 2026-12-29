@@ -136,6 +136,17 @@ export function mondayOfWeek(ymd) {
   return addDays(ymd, -(isoWeekday(ymd) - 1));
 }
 
+/** Derives a canonical seasonal label (e.g. `Winter 2027`) matching src/worker/profiles.ts. */
+function seasonLabelForDate(ymd) {
+  const [year, month, day] = ymd.split('-').map(Number);
+  const md = month * 100 + day;
+  if (md >= 1221) return `Winter ${year + 1}`;
+  if (md <= 319) return `Winter ${year}`;
+  if (md <= 620) return `Spring ${year}`;
+  if (md <= 922) return `Summer ${year}`;
+  return `Fall ${year}`;
+}
+
 /**
  * Returns a UTC epoch second representing midday (17:00 UTC ≈ noon America/New_York) on `ymd`
  * plus an optional hour offset, so timestamps fall cleanly inside the intended local day across
@@ -159,6 +170,7 @@ export function buildDemoBaselineSql(opts = {}) {
 
   const createdBaseSec = dayEpochSec(addDays(anchorMonday, -28), -2);
   const startsOn = addDays(anchorMonday, -28);
+  const seasonLabel = seasonLabelForDate(todayYmd);
   const w3Mon = addDays(anchorMonday, -21);
   const w2Mon = addDays(anchorMonday, -14);
   const w1Mon = addDays(anchorMonday, -7);
@@ -850,17 +862,27 @@ export function buildDemoBaselineSql(opts = {}) {
     '',
   );
 
-  // 11. Time Vault CDs (1 running 30-day CD + 1 matured 14-day CD ready to redeem).
-  lines.push('-- 11. Time Vault CDs (1 active + 1 matured ready to redeem, ADR 0034).');
+  // 11. Time Vault CDs (Maya: 1 active + 1 matured + 1 dismissed gift; Leo: 1 undismissed parent gift).
+  lines.push(
+    '-- 11. Time Vault CDs (self-funded + parent-gifted Time Vaults, ADR 0034 & ADR 0045).',
+  );
   const cd1Created = dayEpochSec(addDays(todayYmd, -12), 0);
   const cd1Matures = cd1Created + 30 * SEC_PER_DAY;
   const cd2Created = dayEpochSec(addDays(todayYmd, -15), 0);
   const cd2Matures = cd2Created + 14 * SEC_PER_DAY;
+  const leoGiftCreated = dayEpochSec(addDays(todayYmd, -1), 1);
+  const leoGiftMatures = leoGiftCreated + 30 * SEC_PER_DAY;
+  const mayaGiftCreated = dayEpochSec(addDays(todayYmd, -4), 1);
+  const mayaGiftMatures = mayaGiftCreated + 14 * SEC_PER_DAY;
   lines.push(
     `INSERT INTO investments (id, kid_id, principal_cents, duration_days, bonus_bps, bonus_cents, maturity_cents, status, funding_source, client_id, created_by, created_at, matures_at) VALUES (1, ${MAYA}, 1000, 30, 1000, 100, 1100, 'active', 'spendable', 'demo-cd-1', ${MAYA}, ${cd1Created}, ${cd1Matures});`,
     `INSERT INTO point_ledger (kid_id, delta_cents, type, ref_type, ref_id, reason, note, actor_id, created_at) VALUES (${MAYA}, -1000, 'adjustment', 'investment_buy', 1, 'Time Vault lock', '30-day Time Vault', ${MAYA}, ${cd1Created});`,
     `INSERT INTO investments (id, kid_id, principal_cents, duration_days, bonus_bps, bonus_cents, maturity_cents, status, funding_source, client_id, created_by, created_at, matures_at) VALUES (2, ${MAYA}, 500, 14, 400, 20, 520, 'active', 'spendable', 'demo-cd-2', ${MAYA}, ${cd2Created}, ${cd2Matures});`,
     `INSERT INTO point_ledger (kid_id, delta_cents, type, ref_type, ref_id, reason, note, actor_id, created_at) VALUES (${MAYA}, -500, 'adjustment', 'investment_buy', 2, 'Time Vault lock', '14-day Time Vault', ${MAYA}, ${cd2Created});`,
+    // Parent-gifted vaults are funded by the parent (no kid point_ledger debit, ADR 0045).
+    // Leo's gift stays undismissed so the celebratory Kid Home gift banner shows immediately.
+    `INSERT INTO investments (id, kid_id, principal_cents, duration_days, bonus_bps, bonus_cents, maturity_cents, status, funding_source, is_gift, gift_note, gift_dismissed_at, client_id, created_by, created_at, matures_at) VALUES (3, ${LEO}, 1000, 30, 1000, 100, 1100, 'active', 'spendable', 1, 'Way to go on your reading streak!', NULL, 'demo-cd-gift-leo', ${ALEX}, ${leoGiftCreated}, ${leoGiftMatures});`,
+    `INSERT INTO investments (id, kid_id, principal_cents, duration_days, bonus_bps, bonus_cents, maturity_cents, status, funding_source, is_gift, gift_note, gift_dismissed_at, client_id, created_by, created_at, matures_at) VALUES (4, ${MAYA}, 500, 14, 400, 20, 520, 'active', 'spendable', 1, 'Great job practicing piano every day!', ${dayEpochSec(addDays(todayYmd, -3), 1)}, 'demo-cd-gift-maya', ${ALEX}, ${mayaGiftCreated}, ${mayaGiftMatures});`,
     '',
   );
 
@@ -872,33 +894,59 @@ export function buildDemoBaselineSql(opts = {}) {
     '',
   );
 
-  // 13. Weekly habit claims, chore achievement badges, and active 14-day Countdown Challenge.
-  lines.push('-- 13. Habit claims, achievement badges, and 14-day Countdown Challenge (ADR 0036).');
+  // 13. Weekly habit claims, seasonal badges with unlockable titles, and Countdown Challenges.
+  lines.push(
+    '-- 13. Habit claims, seasonal achievement badges, profile titles, and Countdown Challenges (ADR 0036 & ADR 0046).',
+  );
   const w3ClaimTs = dayEpochSec(w2Mon, 1);
+  const mayaBookwormClaimTs = dayEpochSec(addDays(w3Mon, 1), 1);
+  const mayaPianoClaimTs = dayEpochSec(addDays(w1Mon, 1), 1);
+  const leoBookwormClaimTs = dayEpochSec(addDays(w2Mon, 2), 1);
+  const mayaChallengeClaimTs = dayEpochSec(addDays(anchorMonday, -10), 2);
   lines.push(
     `INSERT INTO weekly_habit_claims (id, kid_id, template_id, week_start, target_days, completed_days, bonus_cents, actor_id, claimed_at) VALUES (1, ${MAYA}, ${T_READING}, ${sqlStr(w3Mon)}, 5, 5, 100, ${MAYA}, ${w3ClaimTs});`,
     `INSERT INTO point_ledger (kid_id, delta_cents, type, ref_type, ref_id, reason, note, actor_id, created_at) VALUES (${MAYA}, 100, 'adjustment', 'habit_week_bonus', 1, 'Weekly habit bonus: Reading', ${sqlStr(w3Mon)}, ${MAYA}, ${w3ClaimTs});`,
-    // Badges: Bookworm I (claimed), Bookworm II (ready to claim!), Bookworm III (in progress),
-    // Dish Helper I (ready to claim!), Dish Helper II (in progress).
-    `INSERT INTO chore_badges (id, template_id, title, description, season_label, metric, threshold, bonus_cents, icon, starts_on, archived, created_at) VALUES (1, ${T_READING}, 'Bookworm I', 'Complete your first reading session', 'Season', 'total_completions', 1, 50, 'badge-2027-winter-reading-1', ${sqlStr(startsOn)}, 0, ${createdBaseSec});`,
-    `INSERT INTO chore_badges (id, template_id, title, description, season_label, metric, threshold, bonus_cents, icon, starts_on, archived, created_at) VALUES (2, ${T_READING}, 'Bookworm II', 'Complete 5 reading sessions', 'Season', 'total_completions', 5, 150, 'badge-2027-winter-reading-2', ${sqlStr(startsOn)}, 0, ${createdBaseSec});`,
-    `INSERT INTO chore_badges (id, template_id, title, description, season_label, metric, threshold, bonus_cents, icon, starts_on, archived, created_at) VALUES (3, ${T_READING}, 'Bookworm III', 'Complete 25 reading sessions', 'Season', 'total_completions', 25, 300, 'badge-2027-winter-reading-3', ${sqlStr(startsOn)}, 0, ${createdBaseSec});`,
-    `INSERT INTO chore_badges (id, template_id, title, description, season_label, metric, threshold, bonus_cents, icon, starts_on, archived, created_at) VALUES (4, ${T_DISHWASHER}, 'Dish Helper I', 'Unload the dishwasher 3 times', 'Season', 'total_completions', 3, 100, 'badge-2027-winter-dishes-1', ${sqlStr(startsOn)}, 0, ${createdBaseSec});`,
-    `INSERT INTO chore_badges (id, template_id, title, description, season_label, metric, threshold, bonus_cents, icon, starts_on, archived, created_at) VALUES (5, ${T_DISHWASHER}, 'Dish Helper II', 'Unload the dishwasher 10 times', 'Season', 'total_completions', 10, 250, 'badge-2027-winter-dishes-2', ${sqlStr(startsOn)}, 0, ${createdBaseSec});`,
-    `INSERT INTO chore_badge_claims (id, kid_id, badge_id, bonus_cents, actor_id, claimed_at) VALUES (1, ${MAYA}, 1, 50, ${MAYA}, ${dayEpochSec(addDays(w3Mon, 1), 1)});`,
-    `INSERT INTO point_ledger (kid_id, delta_cents, type, ref_type, ref_id, reason, note, actor_id, created_at) VALUES (${MAYA}, 50, 'adjustment', 'chore_badge', 1, 'Achievement badge: Bookworm I', 'Reading', ${MAYA}, ${dayEpochSec(addDays(w3Mon, 1), 1)});`,
+    // Badges with seasonal labels and unlockable profile titles:
+    // Maya: Bookworm I & Piano Virtuoso I claimed; Bookworm II & Dish Helper I ready to claim!
+    // Leo: Bookworm I claimed; Bookworm II ready to claim!
+    `INSERT INTO chore_badges (id, template_id, title, profile_title, description, season_label, metric, threshold, bonus_cents, icon, starts_on, archived, created_at) VALUES (1, ${T_READING}, 'Bookworm I', 'Snowy Page Turner', 'Complete your first reading session', ${sqlStr(seasonLabel)}, 'total_completions', 1, 50, 'badge-2027-winter-reading-1', ${sqlStr(startsOn)}, 0, ${createdBaseSec});`,
+    `INSERT INTO chore_badges (id, template_id, title, profile_title, description, season_label, metric, threshold, bonus_cents, icon, starts_on, archived, created_at) VALUES (2, ${T_READING}, 'Bookworm II', 'Fireside Bookworm', 'Complete 5 reading sessions', ${sqlStr(seasonLabel)}, 'total_completions', 5, 150, 'badge-2027-winter-reading-2', ${sqlStr(startsOn)}, 0, ${createdBaseSec});`,
+    `INSERT INTO chore_badges (id, template_id, title, profile_title, description, season_label, metric, threshold, bonus_cents, icon, starts_on, archived, created_at) VALUES (3, ${T_READING}, 'Bookworm III', 'Library Legend', 'Complete 25 reading sessions', ${sqlStr(seasonLabel)}, 'total_completions', 25, 300, 'badge-2027-winter-reading-3', ${sqlStr(startsOn)}, 0, ${createdBaseSec});`,
+    `INSERT INTO chore_badges (id, template_id, title, profile_title, description, season_label, metric, threshold, bonus_cents, icon, starts_on, archived, created_at) VALUES (4, ${T_DISHWASHER}, 'Dish Helper I', 'Kitchen Captain', 'Unload the dishwasher 3 times', ${sqlStr(seasonLabel)}, 'total_completions', 3, 100, 'badge-2027-winter-dishes-1', ${sqlStr(startsOn)}, 0, ${createdBaseSec});`,
+    `INSERT INTO chore_badges (id, template_id, title, profile_title, description, season_label, metric, threshold, bonus_cents, icon, starts_on, archived, created_at) VALUES (5, ${T_DISHWASHER}, 'Dish Helper II', 'Dish Dynamo', 'Unload the dishwasher 10 times', ${sqlStr(seasonLabel)}, 'total_completions', 10, 250, 'badge-2027-winter-dishes-2', ${sqlStr(startsOn)}, 0, ${createdBaseSec});`,
+    `INSERT INTO chore_badges (id, template_id, title, profile_title, description, season_label, metric, threshold, bonus_cents, icon, starts_on, archived, created_at) VALUES (6, ${T_PIANO}, 'Piano Virtuoso I', 'Melody Maker', 'Complete 5 piano practice sessions', ${sqlStr(seasonLabel)}, 'total_completions', 5, 150, 'badge-2027-winter-piano-2', ${sqlStr(startsOn)}, 0, ${createdBaseSec});`,
+    `INSERT INTO chore_badge_claims (id, kid_id, badge_id, bonus_cents, actor_id, claimed_at) VALUES (1, ${MAYA}, 1, 50, ${MAYA}, ${mayaBookwormClaimTs});`,
+    `INSERT INTO point_ledger (kid_id, delta_cents, type, ref_type, ref_id, reason, note, actor_id, created_at) VALUES (${MAYA}, 50, 'adjustment', 'chore_badge', 1, 'Achievement badge: Bookworm I', 'Reading', ${MAYA}, ${mayaBookwormClaimTs});`,
+    `INSERT INTO chore_badge_claims (id, kid_id, badge_id, bonus_cents, actor_id, claimed_at) VALUES (2, ${MAYA}, 6, 150, ${MAYA}, ${mayaPianoClaimTs});`,
+    `INSERT INTO point_ledger (kid_id, delta_cents, type, ref_type, ref_id, reason, note, actor_id, created_at) VALUES (${MAYA}, 150, 'adjustment', 'chore_badge', 2, 'Achievement badge: Piano Virtuoso I', 'Practice piano', ${MAYA}, ${mayaPianoClaimTs});`,
+    `INSERT INTO chore_badge_claims (id, kid_id, badge_id, bonus_cents, actor_id, claimed_at) VALUES (3, ${LEO}, 1, 50, ${LEO}, ${leoBookwormClaimTs});`,
+    `INSERT INTO point_ledger (kid_id, delta_cents, type, ref_type, ref_id, reason, note, actor_id, created_at) VALUES (${LEO}, 50, 'adjustment', 'chore_badge', 3, 'Achievement badge: Bookworm I', 'Reading', ${LEO}, ${leoBookwormClaimTs});`,
     // Active 14-day Countdown Challenge spanning [anchorMonday - 3, anchorMonday + 10].
-    `INSERT INTO countdown_challenges (id, title, description, starts_on, ends_on, target_count, bonus_cents, icon, archived, created_at) VALUES (1, '14-Day Family Chore Sprint', 'Complete 10 daily chores during the two-week sprint', ${sqlStr(addDays(anchorMonday, -3))}, ${sqlStr(addDays(anchorMonday, 10))}, 10, 300, 'badge-2026-christmas-practice', 0, ${dayEpochSec(addDays(anchorMonday, -4), 0)});`,
+    `INSERT INTO countdown_challenges (id, title, profile_title, description, season_label, starts_on, ends_on, target_count, bonus_cents, icon, archived, created_at) VALUES (1, '14-Day Family Chore Sprint', 'Chore Sprint Champ', 'Complete 10 daily chores during the two-week sprint', ${sqlStr(seasonLabel)}, ${sqlStr(addDays(anchorMonday, -3))}, ${sqlStr(addDays(anchorMonday, 10))}, 10, 300, 'badge-2026-christmas-practice', 0, ${dayEpochSec(addDays(anchorMonday, -4), 0)});`,
     `INSERT INTO countdown_challenge_chores (challenge_id, template_id) VALUES (1, ${T_READING});`,
     `INSERT INTO countdown_challenge_chores (challenge_id, template_id) VALUES (1, ${T_PIANO});`,
     `INSERT INTO countdown_challenge_chores (challenge_id, template_id) VALUES (1, ${T_DISHWASHER});`,
     `INSERT INTO countdown_challenge_chores (challenge_id, template_id) VALUES (1, ${T_MAKE_BED});`,
     `INSERT INTO countdown_challenge_chores (challenge_id, template_id) VALUES (1, ${T_FEED_DOG});`,
+    // Completed seasonal challenge claimed by Maya so Kid Profiles showcase both badges and challenges.
+    `INSERT INTO countdown_challenges (id, title, profile_title, description, season_label, starts_on, ends_on, target_count, bonus_cents, icon, archived, created_at) VALUES (2, 'Practice Kickoff Challenge', 'Practice Trailblazer', 'Complete 8 reading or piano sessions to kick off the season', ${sqlStr(seasonLabel)}, ${sqlStr(addDays(anchorMonday, -24))}, ${sqlStr(addDays(anchorMonday, -10))}, 8, 200, 'badge-2027-winter-piano-3', 0, ${dayEpochSec(addDays(anchorMonday, -25), 0)});`,
+    `INSERT INTO countdown_challenge_chores (challenge_id, template_id) VALUES (2, ${T_READING});`,
+    `INSERT INTO countdown_challenge_chores (challenge_id, template_id) VALUES (2, ${T_PIANO});`,
+    `INSERT INTO countdown_challenge_claims (id, kid_id, challenge_id, completed_count, bonus_cents, actor_id, claimed_at) VALUES (1, ${MAYA}, 2, 10, 200, ${MAYA}, ${mayaChallengeClaimTs});`,
+    `INSERT INTO point_ledger (kid_id, delta_cents, type, ref_type, ref_id, reason, note, actor_id, created_at) VALUES (${MAYA}, 200, 'adjustment', 'countdown_challenge', 1, 'Countdown challenge: Practice Kickoff Challenge', ${sqlStr(seasonLabel)}, ${MAYA}, ${mayaChallengeClaimTs});`,
     '',
   );
 
-  // 14. Recompute cached projections directly from authoritative ledgers/queues (I1, I2, I7).
-  lines.push('-- 14. Recompute users cached balances, reservations, and savings (I1, I2, I7).');
+  // 14. Kid profiles with equipped titles and pinned showcase badges (ADR 0046).
+  lines.push('-- 14. Kid profiles (equipped titles & pinned badges, ADR 0046).');
+  lines.push(
+    `INSERT INTO kid_profiles (kid_id, featured_badge_key, pinned_badges_json, updated_at) VALUES (${MAYA}, 'badge:6', '["challenge:2","badge:6","badge:1"]', ${mayaPianoClaimTs});`,
+    `INSERT INTO kid_profiles (kid_id, featured_badge_key, pinned_badges_json, updated_at) VALUES (${LEO}, 'badge:1', '["badge:1"]', ${leoBookwormClaimTs});`,
+    '',
+  );
+
+  // 15. Recompute cached projections directly from authoritative ledgers/queues (I1, I2, I7).
+  lines.push('-- 15. Recompute users cached balances, reservations, and savings (I1, I2, I7).');
   lines.push(
     `UPDATE users SET`,
     `  balance_cents = COALESCE((SELECT SUM(delta_cents) FROM point_ledger WHERE kid_id = users.id), 0),`,
