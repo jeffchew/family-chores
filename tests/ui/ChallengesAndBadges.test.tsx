@@ -157,6 +157,10 @@ const tomorrow = householdToday(1);
 const nextWeek = householdToday(7);
 const lastWeek = householdToday(-7);
 const lastMonth = householdToday(-30);
+const nextChristmas =
+  today <= `${today.slice(0, 4)}-12-25`
+    ? `${today.slice(0, 4)}-12-25`
+    : `${Number(today.slice(0, 4)) + 1}-12-25`;
 
 beforeEach(() => {
   apiMock.mockReset();
@@ -537,13 +541,52 @@ describe('ChallengesAndBadges adding a challenge', () => {
     expect(textbox('Approved completions needed').value).toBe('12');
     expect(textbox('Completion bonus in dollars').value).toBe('5.00');
     expect(textbox('Start date').value).toBe(today);
-    expect(textbox('Countdown end date').value).toBe(`${today.slice(0, 4)}-12-25`);
+    expect(textbox('Countdown end date').value).toBe(nextChristmas);
     await u.click(saveButton());
     expect(lastWrite()).toMatchObject([
       'POST',
       '/api/admin/challenges',
-      { title: 'Christmas Practice Challenge', targetCount: 12, bonusCents: 500, choreIds: [1, 3] },
+      {
+        title: 'Christmas Practice Challenge',
+        startsOn: today,
+        endsOn: nextChristmas,
+        targetCount: 12,
+        bonusCents: 500,
+        choreIds: [1, 3],
+      },
     ]);
+  });
+
+  it('targets the current year on or before Dec 25 and next year after Dec 25', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    try {
+      vi.setSystemTime(new Date('2026-12-20T12:00:00Z'));
+      const u = user();
+      await open();
+      await u.click(pageButton('Add challenge'));
+      await u.click(screen.getByRole('button', { name: 'Fill Christmas Countdown preset' }));
+      expect(textbox('Countdown end date').value).toBe('2026-12-25');
+      await u.click(saveButton());
+      expect(lastWrite()).toMatchObject([
+        'POST',
+        '/api/admin/challenges',
+        { endsOn: '2026-12-25', icon: 'badge-2026-christmas-practice' },
+      ]);
+      await waitFor(() => expect(screen.queryByLabelText('Challenge name')).toBeNull());
+
+      vi.setSystemTime(new Date('2026-12-29T12:00:00Z'));
+      await u.click(pageButton('Add challenge'));
+      await u.click(screen.getByRole('button', { name: 'Fill Christmas Countdown preset' }));
+      expect(textbox('Countdown end date').value).toBe('2027-12-25');
+      await u.click(saveButton());
+      expect(lastWrite()).toMatchObject([
+        'POST',
+        '/api/admin/challenges',
+        { endsOn: '2027-12-25', icon: 'trophy' },
+      ]);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('leaves the chores alone when the preset is used and no chore is a learning chore', async () => {

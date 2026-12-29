@@ -1105,6 +1105,8 @@ export function ParentHome({ onViewHistory }: { onViewHistory?: (kidId: number) 
             setShowFlaggedOnly(false);
             setSelectMode(false);
             setSelectedKeys(new Set());
+            setBatchNotice(null);
+            setError(null);
           }}
         >
           {kidSwitches}

@@ -240,6 +240,12 @@ function localTodayYmd(): string {
   return householdToday();
 }
 
+function nextChristmasYmd(today: string): string {
+  const year = Number(today.slice(0, 4));
+  const thisYear = `${year}-12-25`;
+  return today <= thisYear ? thisYear : `${year + 1}-12-25`;
+}
+
 function makeTierKey(): string {
   return Math.random().toString(36).slice(2, 10);
 }
@@ -259,13 +265,11 @@ function ChallengePanel({
   onSaved: () => void;
 }) {
   const today = localTodayYmd();
-  const currentYear = today.slice(0, 4);
+  const nextChristmas = nextChristmasYmd(today);
   const [title, setTitle] = useState(challenge?.title ?? '');
   const [description, setDescription] = useState(challenge?.description ?? '');
   const [startsOn, setStartsOn] = useState(challenge?.startsOn ?? today);
-  const [endsOn, setEndsOn] = useState(
-    challenge?.endsOn ?? (today <= `${currentYear}-12-25` ? `${currentYear}-12-25` : today),
-  );
+  const [endsOn, setEndsOn] = useState(challenge?.endsOn ?? nextChristmas);
   const [targetCount, setTargetCount] = useState(challenge?.targetCount ?? 10);
   const [bonusDollars, setBonusDollars] = useState(
     challenge ? (challenge.bonusCents / 100).toFixed(2) : '5.00',
@@ -284,10 +288,10 @@ function ChallengePanel({
       'Complete your practice chores before Christmas to earn the holiday badge and bonus!',
     );
     setStartsOn(today);
-    setEndsOn(`${currentYear}-12-25`);
+    setEndsOn(nextChristmas);
     setTargetCount(12);
     setBonusDollars('5.00');
-    setIcon(currentYear === '2026' ? CHRISTMAS_CHALLENGE_BADGE_KEY : 'trophy');
+    setIcon(nextChristmas.startsWith('2026-') ? CHRISTMAS_CHALLENGE_BADGE_KEY : 'trophy');
     const learningIds = chores.filter((c) => c.category === 'learning').map((c) => c.id);
     if (learningIds.length > 0) setChoreIds(learningIds);
   }

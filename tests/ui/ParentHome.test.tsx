@@ -995,6 +995,56 @@ describe('ParentHome batch approval', () => {
     expect(screen.getByRole('button', { name: 'Approve selected (0)' })).toBeTruthy();
   });
 
+  it('clears the approval banner and any error when the parent switches kid', async () => {
+    const u = user();
+    const server = serve([
+      kid({ id: 1, displayName: 'Maya' }),
+      kid({
+        id: 2,
+        displayName: 'Sam',
+        pending: [
+          chore({ id: 7, kidName: 'Sam', valueCents: 260, submittedAt: 1000 }),
+          chore({ id: 8, kidName: 'Sam', choreTitle: 'Trash', valueCents: 200, submittedAt: 1001 }),
+        ],
+      }),
+    ]);
+    batchMock.mockResolvedValue({ ...batchOk, approvedCount: 2, earnedCents: 460 });
+    render(<ParentHome />);
+    await u.click(await screen.findByRole('tab', { name: 'Sam' }));
+    await u.click(await screen.findByRole('button', { name: 'Approve all (2)' }));
+    server.set([kid({ id: 1, displayName: 'Maya' }), kid({ id: 2, displayName: 'Sam' })]);
+    await u.click(
+      within(openDialog() as HTMLElement).getByRole('button', { name: 'Approve 2 items' }),
+    );
+    expect(await screen.findByText('Approved 2 items: +$4.60 earned.')).toBeTruthy();
+
+    await u.click(screen.getByRole('tab', { name: 'Maya' }));
+    expect(screen.queryByText('Approved 2 items: +$4.60 earned.')).toBeNull();
+
+    // A batch error on one kid's tab also clears when switching to another kid.
+    server.set([
+      kid({
+        id: 1,
+        displayName: 'Maya',
+        pending: [
+          chore({ id: 9, valueCents: 75, submittedAt: 1000 }),
+          chore({ id: 10, choreTitle: 'Trash', valueCents: 50, submittedAt: 1001 }),
+        ],
+      }),
+      kid({ id: 2, displayName: 'Sam' }),
+    ]);
+    await refreshFromOutside();
+    batchMock.mockRejectedValue(new TypeError('offline'));
+    await u.click(await screen.findByRole('button', { name: 'Approve all (2)' }));
+    await u.click(
+      within(openDialog() as HTMLElement).getByRole('button', { name: 'Approve 2 items' }),
+    );
+    expect(await screen.findByText('Could not complete batch approval. Try again.')).toBeTruthy();
+
+    await u.click(screen.getByRole('tab', { name: 'Sam' }));
+    expect(screen.queryByText('Could not complete batch approval. Try again.')).toBeNull();
+  });
+
   it('disables the other buttons while the batch is being sent', async () => {
     const u = user();
     serve([two()]);
