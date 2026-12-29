@@ -28,6 +28,7 @@ export function KidInsights({
   preview,
   onBack,
   onExitPreview,
+  onOpenProfile,
   theme,
   offline,
   initialTab = 0,
@@ -35,6 +36,7 @@ export function KidInsights({
   preview?: PreviewKid;
   onBack: () => void;
   onExitPreview?: () => void;
+  onOpenProfile?: () => void;
   theme: AppCarbonTheme;
   offline: boolean;
   /** Starting tab index: 0 = Overview, 1 = Investments, 2 = Achievements (ADR 0036). */
@@ -88,7 +90,11 @@ export function KidInsights({
           <TabPanel className="insights-tab-panel">
             {tabIndex === 2 ? (
               <Suspense fallback={<InlineLoading description="Loading achievements" />}>
-                <KidAchievementsTab previewId={previewId} offline={offline} />
+                <KidAchievementsTab
+                  previewId={previewId}
+                  offline={offline}
+                  onOpenProfile={onOpenProfile}
+                />
               </Suspense>
             ) : null}
           </TabPanel>

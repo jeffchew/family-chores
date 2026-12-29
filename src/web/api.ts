@@ -541,9 +541,14 @@ export async function api<T>(
 export function avatarUrl(
   person: { id: number; avatarVersion: number | null },
   own: boolean,
+  profile = false,
 ): string | null {
   if (person.avatarVersion === null) return null;
-  const base = own ? '/api/me/avatar' : `/api/admin/people/${person.id}/avatar`;
+  const base = own
+    ? '/api/me/avatar'
+    : profile
+      ? `/api/profiles/${person.id}/avatar`
+      : `/api/admin/people/${person.id}/avatar`;
   return `${base}?u=${person.id}&v=${person.avatarVersion}`;
 }
 
@@ -1465,6 +1470,7 @@ export interface ChoreBadgeRecord {
   choreWeeklyTargetDays: number | null;
   choreTiers?: ChoreTier[] | null;
   title: string;
+  profileTitle?: string;
   description: string;
   seasonLabel: string;
   metric: ChoreBadgeMetric;
@@ -1481,7 +1487,9 @@ export interface ChoreBadgeRecord {
 export interface CountdownChallengeRecord {
   id: number;
   title: string;
+  profileTitle?: string;
   description: string;
+  seasonLabel?: string;
   startsOn: string;
   endsOn: string;
   targetCount: number;
@@ -1551,6 +1559,7 @@ export interface KidChoreBadgeView {
   templateId: number;
   choreTitle: string;
   title: string;
+  profileTitle?: string;
   description: string;
   seasonLabel: string;
   metric: ChoreBadgeMetric;
@@ -1569,7 +1578,9 @@ export interface KidChoreBadgeView {
 export interface KidCountdownChallengeView {
   id: number;
   title: string;
+  profileTitle?: string | null;
   description: string;
+  seasonLabel?: string;
   startsOn: string;
   endsOn: string;
   daysLeft: number;
@@ -1934,6 +1945,89 @@ export type GoalNudgeResponse = { state: 'none' } | GoalNudge;
 /** Loads the Home card for the kid's active goal, or `{ state: 'none' }`. Read-only. */
 export function getGoalNudge(previewKidId?: number): Promise<GoalNudgeResponse> {
   return api<GoalNudgeResponse>('GET', `${goalBasePath(previewKidId)}/nudge`);
+}
+
+// --- Kid profiles and seasonal badge showcase (ADR 0046) ---
+
+export type ProfileBadgeKind = 'badge' | 'challenge';
+
+export interface HouseholdProfileSummary {
+  id: number;
+  displayName: string;
+  avatarVersion: number | null;
+  featuredTitle: string | null;
+  totalEarnedBadges: number;
+}
+
+export interface ProfileBadgeItem {
+  key: string;
+  kind: ProfileBadgeKind;
+  id: number;
+  title: string;
+  profileTitle: string | null;
+  milestoneText?: string;
+  description: string;
+  icon: string | null;
+  seasonLabel: string;
+  endsOn: string | null;
+  earnedAt: number;
+}
+
+export interface ProfileSeasonGroup {
+  seasonKey: string;
+  seasonLabel: string;
+  badges: ProfileBadgeItem[];
+}
+
+export interface KidProfileStats {
+  totalBadgesEarned: number;
+  allTimeChoresCompleted: number;
+  bestDailyStreak: number;
+  currentDailyStreak: number;
+  streakMilestonesHit: number;
+  goalsCompleted: number;
+  vaultsMatured: number;
+  seasonsCount: number;
+}
+
+export interface KidProfilePayload {
+  kid: {
+    id: number;
+    displayName: string;
+    avatarVersion: number | null;
+    memberSince: number;
+    featuredBadgeKey: string | null;
+    featuredTitle: string | null;
+    pinnedBadges: ProfileBadgeItem[];
+  };
+  stats: KidProfileStats;
+  seasons: ProfileSeasonGroup[];
+}
+
+/** Lists active kids in the household with their public badge showcase summary. */
+export function getHouseholdProfiles(): Promise<{ profiles: HouseholdProfileSummary[] }> {
+  return send<{ profiles: HouseholdProfileSummary[] }>('GET', '/api/profiles');
+}
+
+/** Loads one active kid's money-free profile and seasonal badge showcase. */
+export function getKidProfile(kidId: number): Promise<KidProfilePayload> {
+  return send<KidProfilePayload>('GET', `/api/profiles/${kidId}`);
+}
+
+/** Saves a kid's equipped title and pinned favorite badges (own profile or View-as-kid). */
+export function updateKidProfile(params: {
+  featuredBadgeKey: string | null;
+  pinnedBadgeKeys: string[];
+  previewKidId?: number;
+}): Promise<{ ok: true; featuredBadgeKey: string | null; pinnedBadgeKeys: string[] }> {
+  const path =
+    params.previewKidId !== undefined
+      ? `/api/admin/kids/${params.previewKidId}/profile`
+      : '/api/me/profile';
+  return send('PATCH', path, {
+    featuredBadgeKey: params.featuredBadgeKey,
+    pinnedBadgeKeys: params.pinnedBadgeKeys,
+  });
 }
 
 /** Loads the sign-in mode (email OTP vs. demo personas) without caching under a user. */

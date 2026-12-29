@@ -27,6 +27,11 @@ describe('badgeArt catalog', () => {
     expect(badgeArt(CHRISTMAS_CHALLENGE_BADGE_KEY)?.src).toBe(
       '/badges/badge-2026-christmas-practice.webp',
     );
+    for (let tier = 1; tier <= 4; tier += 1) {
+      expect(badgeArt(`badge-2027-winter-typing-${tier}`)?.src).toBe(
+        `/badges/badge-2027-winter-typing-${tier}.webp`,
+      );
+    }
   });
 
   it('maps every 2027 Winter preset tier (5 chores x 4 tiers) to custom artwork', () => {

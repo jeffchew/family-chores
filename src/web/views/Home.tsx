@@ -44,7 +44,7 @@ import {
   TextInput,
   preview__BigNumber as BigNumber,
 } from '@carbon/react';
-import { Add, CheckmarkOutline, Gift, Subtract, WarningAlt } from '@carbon/icons-react';
+import { Add, CheckmarkOutline, Gift, Subtract, Trophy, WarningAlt } from '@carbon/icons-react';
 import {
   api,
   ApiError,
@@ -57,6 +57,7 @@ import {
   type HomeKid,
   type HomePurchase,
   type HomeTransfer,
+  type HouseholdProfileSummary,
   type PendingBonusRequest,
   type PendingRedemption,
   type PendingTransfer,
@@ -878,7 +879,15 @@ function summarizeBatchItems(items: Waiting[]): string {
  * The parent's Home: a switcher between kids, then the chosen kid's money and the chores, reward
  * requests, transfers and bonus requests waiting for approval, each with Approve and Reject.
  */
-export function ParentHome({ onViewHistory }: { onViewHistory?: (kidId: number) => void } = {}) {
+export function ParentHome({
+  onViewHistory,
+  kidProfiles = [],
+  onOpenProfile,
+}: {
+  onViewHistory?: (kidId: number) => void;
+  kidProfiles?: HouseholdProfileSummary[];
+  onOpenProfile?: (kidId: number) => void;
+} = {}) {
   const [kids, setKids] = useState<HomeKid[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   // The chosen kid's id. Kept as an id, not a position, so a poll that reorders or changes the
@@ -1138,6 +1147,25 @@ export function ParentHome({ onViewHistory }: { onViewHistory?: (kidId: number) 
                   )}
                 </div>
               )}
+              {(() => {
+                const title = kidProfiles.find((p) => p.id === kid.id)?.featuredTitle ?? null;
+                if (!title) return null;
+                return onOpenProfile ? (
+                  <button
+                    type="button"
+                    className="kid-title-chip"
+                    onClick={() => onOpenProfile(kid.id)}
+                  >
+                    <Trophy size={14} aria-hidden="true" />
+                    <span>{title}</span>
+                  </button>
+                ) : (
+                  <span className="kid-title-chip">
+                    <Trophy size={14} aria-hidden="true" />
+                    <span>{title}</span>
+                  </span>
+                );
+              })()}
             </div>
             <div className="kid-balance-actions">
               <IconButton

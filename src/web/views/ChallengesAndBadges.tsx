@@ -42,6 +42,7 @@ import { IconPicker } from '../IconPicker';
 interface BadgeTierDraft {
   key: string;
   title: string;
+  profileTitle: string;
   threshold: number;
   bonusDollars: string;
   icon: string | null;
@@ -267,7 +268,9 @@ function ChallengePanel({
   const today = localTodayYmd();
   const nextChristmas = nextChristmasYmd(today);
   const [title, setTitle] = useState(challenge?.title ?? '');
+  const [profileTitle, setProfileTitle] = useState(challenge?.profileTitle ?? '');
   const [description, setDescription] = useState(challenge?.description ?? '');
+  const [seasonLabel, setSeasonLabel] = useState(challenge?.seasonLabel ?? '');
   const [startsOn, setStartsOn] = useState(challenge?.startsOn ?? today);
   const [endsOn, setEndsOn] = useState(challenge?.endsOn ?? nextChristmas);
   const [targetCount, setTargetCount] = useState(challenge?.targetCount ?? 10);
@@ -284,9 +287,11 @@ function ChallengePanel({
 
   function applyChristmasPreset() {
     setTitle('Christmas Practice Challenge');
+    setProfileTitle('Holiday Practice Champ');
     setDescription(
       'Complete your practice chores before Christmas to earn the holiday badge and bonus!',
     );
+    setSeasonLabel(`Winter ${Number(nextChristmas.slice(0, 4)) + 1}`);
     setStartsOn(today);
     setEndsOn(nextChristmas);
     setTargetCount(12);
@@ -310,7 +315,9 @@ function ChallengePanel({
     }
     const body = {
       title: title.trim(),
+      profileTitle: profileTitle.trim(),
       description: description.trim(),
+      seasonLabel: seasonLabel.trim(),
       startsOn,
       endsOn,
       targetCount,
@@ -370,12 +377,32 @@ function ChallengePanel({
         />
 
         <TextInput
+          id="challenge-profile-title"
+          labelText="Profile title unlocked (optional)"
+          helperText="Optional title kids can equip on their profile when earned. Leave blank for badge only."
+          placeholder="e.g. Holiday Practice Champ"
+          value={profileTitle}
+          maxLength={60}
+          onChange={(e) => setProfileTitle(e.target.value)}
+        />
+
+        <TextInput
           id="challenge-description"
           labelText="Short note (optional)"
           placeholder="Finish reading, typing, or piano before Dec 25!"
           value={description}
           maxLength={500}
           onChange={(e) => setDescription(e.target.value)}
+        />
+
+        <TextInput
+          id="challenge-season-label"
+          labelText="Season label (optional)"
+          helperText="Leave blank to match the season from the end date automatically."
+          placeholder="e.g. Winter 2027"
+          value={seasonLabel}
+          maxLength={40}
+          onChange={(e) => setSeasonLabel(e.target.value)}
         />
 
         <Grid narrow>
@@ -488,14 +515,29 @@ function BadgePanel({
           {
             key: 'edit',
             title: badge.title,
+            profileTitle: badge.profileTitle ?? '',
             threshold: badge.threshold,
             bonusDollars: (badge.bonusCents / 100).toFixed(2),
             icon: badge.icon,
           },
         ]
       : [
-          { key: makeTierKey(), title: '', threshold: 7, bonusDollars: '1.00', icon: null },
-          { key: makeTierKey(), title: '', threshold: 30, bonusDollars: '3.00', icon: null },
+          {
+            key: makeTierKey(),
+            title: '',
+            profileTitle: '',
+            threshold: 7,
+            bonusDollars: '1.00',
+            icon: null,
+          },
+          {
+            key: makeTierKey(),
+            title: '',
+            profileTitle: '',
+            threshold: 30,
+            bonusDollars: '3.00',
+            icon: null,
+          },
         ],
   );
   const [error, setError] = useState<string | null>(null);
@@ -528,6 +570,7 @@ function BadgePanel({
         names.map((title, idx) => ({
           key: makeTierKey(),
           title,
+          profileTitle: '',
           threshold: spec.thresholds[idx]!,
           bonusDollars: spec.bonuses[idx]!,
           icon: seasonalPresetBadgeKey(nextYear, nextSeason, nextChorePreset, idx),
@@ -547,6 +590,7 @@ function BadgePanel({
       {
         key: makeTierKey(),
         title: '',
+        profileTitle: '',
         threshold: last ? last.threshold * 2 : 10,
         bonusDollars: '1.00',
         icon: null,
@@ -565,9 +609,6 @@ function BadgePanel({
       return setError('Pick a chore first.');
     }
     if (!startsOn) return setError('Pick a start date.');
-    if (!badge && startsOn < today) {
-      return setError('Start date cannot be in the past (new badges only count going forward).');
-    }
     if (endsOn && endsOn < startsOn) {
       return setError('End date must be on or after the start date.');
     }
@@ -582,6 +623,7 @@ function BadgePanel({
 
     const parsedTiers: {
       title: string;
+      profileTitle: string;
       threshold: number;
       bonusCents: number;
       icon: string | null;
@@ -598,6 +640,7 @@ function BadgePanel({
       }
       parsedTiers.push({
         title: cleanTitle,
+        profileTitle: t.profileTitle.trim(),
         threshold: t.threshold,
         bonusCents: cents,
         icon: t.icon ?? icon,
@@ -621,6 +664,7 @@ function BadgePanel({
         const only = parsedTiers[0]!;
         await api('PUT', `/api/admin/chore-badges/${badge.id}`, {
           title: only.title,
+          profileTitle: only.profileTitle,
           seasonLabel: seasonLabel.trim(),
           startsOn,
           endsOn: endsOn || null,
@@ -782,7 +826,7 @@ function BadgePanel({
             <TextInput
               id="badge-start-date"
               labelText="Start date"
-              helperText="Future start dates stay hidden from kids until that day."
+              helperText="Past dates count approved chores from that day; future dates stay hidden until then."
               type="date"
               value={startsOn}
               onChange={(e) => setStartsOn(e.target.value)}
@@ -852,6 +896,15 @@ function BadgePanel({
                   value={tier.title}
                   maxLength={80}
                   onChange={(e) => updateTier(tier.key, { title: e.target.value })}
+                />
+                <TextInput
+                  id={`tier-profile-title-${tier.key}`}
+                  labelText="Profile title (optional)"
+                  helperText="Leave blank to use the badge name on the kid's profile."
+                  placeholder="e.g. Reading Legend"
+                  value={tier.profileTitle}
+                  maxLength={60}
+                  onChange={(e) => updateTier(tier.key, { profileTitle: e.target.value })}
                 />
                 <Grid narrow>
                   <Column sm={4} md={4} lg={8}>

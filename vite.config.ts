@@ -140,7 +140,8 @@ export default defineConfig({
         // saved answers (ADR 0023). App.tsx deletes this cache on sign-out.
         runtimeCaching: [
           {
-            urlPattern: ({ url }) => /^\/api\/(me|admin\/people\/\d+)\/avatar$/.test(url.pathname),
+            urlPattern: ({ url }) =>
+              /^\/api\/(me|admin\/people\/\d+|profiles\/\d+)\/avatar$/.test(url.pathname),
             handler: 'CacheFirst',
             options: {
               cacheName: 'avatars',

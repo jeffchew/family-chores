@@ -44,6 +44,7 @@ export const DEMO_CLEAR_TABLES = [
   'sessions',
   'login_challenges',
   'auth_verify_limits',
+  'kid_profiles',
   'user_avatars',
   'users',
 ];

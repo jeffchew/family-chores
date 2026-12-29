@@ -513,23 +513,8 @@ describe('weekly habit goals, chore badges, and countdown challenges API (ADR 00
     const { id: readingId } = (await createChore.json()) as { id: number };
 
     const today = localDate(new Date());
-    const yesterday = shiftYmd(today, -1);
     const futureStart = shiftYmd(today, 30);
     const futureEnd = shiftYmd(today, 120);
-
-    // Past startsOn on create is rejected (no back-pay).
-    const pastRes = await call('POST', '/api/admin/chore-badges', {
-      as: parent,
-      body: {
-        templateId: readingId,
-        title: 'Backdated',
-        metric: 'total_completions',
-        threshold: 1,
-        bonusCents: 50,
-        startsOn: yesterday,
-      },
-    });
-    expect(pastRes.status).toBe(400);
 
     // Queue a future "2027 Spring" badge ladder.
     const springRes = await call('POST', '/api/admin/chore-badges', {
@@ -1259,5 +1244,64 @@ describe('weekly habit goals, chore badges, and countdown challenges API (ADR 00
       (await call('PUT', `/api/admin/chore-badges/999999`, { as: parent, body: { title: 'X' } }))
         .status,
     ).toBe(404);
+  });
+
+  it('counts approved completions from a backdated startsOn when creating a mid-season badge ladder', async () => {
+    const today = localDate(new Date());
+    const startDate = shiftYmd(today, -3);
+
+    const createChore = await call('POST', '/api/admin/chores', {
+      as: parent,
+      body: {
+        title: 'Typing',
+        valueCents: 100,
+        maxPerPeriod: 1,
+        kind: 'recurring',
+        cadence: { type: 'daily' },
+        kidIds: [ava.id],
+      },
+    });
+    expect(createChore.status).toBe(201);
+    const { id: typingId } = (await createChore.json()) as { id: number };
+
+    // Two completions before startDate should NOT count; two on/after startDate SHOULD count.
+    await seedApprovedChoreDay({ templateId: typingId, kidId: ava.id, day: shiftYmd(today, -5) });
+    await seedApprovedChoreDay({ templateId: typingId, kidId: ava.id, day: shiftYmd(today, -4) });
+    await seedApprovedChoreDay({ templateId: typingId, kidId: ava.id, day: startDate });
+    await seedApprovedChoreDay({ templateId: typingId, kidId: ava.id, day: shiftYmd(today, -1) });
+
+    const createRes = await call('POST', '/api/admin/chore-badges', {
+      as: parent,
+      body: {
+        templateId: typingId,
+        seasonLabel: '2027 Winter',
+        startsOn: startDate,
+        endsOn: shiftYmd(today, 60),
+        metric: 'total_completions',
+        tiers: [
+          {
+            title: 'Frosty Key Rookie',
+            threshold: 2,
+            bonusCents: 100,
+            icon: 'badge-2027-winter-typing-1',
+          },
+          {
+            title: 'Blizzard Typist',
+            threshold: 5,
+            bonusCents: 200,
+            icon: 'badge-2027-winter-typing-2',
+          },
+        ],
+      },
+    });
+    expect(createRes.status).toBe(201);
+
+    const summary = (await (await call('GET', '/api/me/achievements', { as: ava })).json()) as {
+      badges: { title: string; progress: number; status: string }[];
+    };
+    expect(summary.badges).toMatchObject([
+      { title: 'Frosty Key Rookie', progress: 2, status: 'claimable' },
+      { title: 'Blizzard Typist', progress: 2, status: 'in_progress' },
+    ]);
   });
 });

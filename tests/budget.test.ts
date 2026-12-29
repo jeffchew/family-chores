@@ -624,4 +624,41 @@ describe('query plans on the big tables', () => {
     expect(homeGiftQuery.join('\n')).toContain('investments_kid_gift_undismissed');
     expect(homeGiftQuery.join('\n')).not.toContain('TEMP B-TREE');
   });
+
+  it('reads household kid profiles within D1 budgets using covering partial indexes (ADR 0046)', async () => {
+    const listCost = await measure('GET', '/api/profiles', kid);
+    expect(listCost.status).toBe(200);
+    expect(listCost.queries).toBeLessThanOrEqual(3);
+
+    const detailCost = await measure('GET', `/api/profiles/${kid.id}`, kid);
+    expect(detailCost.status).toBe(200);
+    // Session lookup + 1 batched profile read (+ optional session touch)
+    expect(detailCost.queries).toBeLessThanOrEqual(3);
+
+    const approvedCountPlan = await plan(
+      "SELECT COUNT(*) AS count FROM chore_submissions WHERE kid_id = ? AND status = 'approved'",
+      kid.id,
+    );
+    expect(scansTable(approvedCountPlan, 'chore_submissions')).toBe(false);
+    expect(approvedCountPlan.join('\n')).toContain('chore_submissions_kid_approved_submitted');
+
+    const streakPlan = await plan(
+      `SELECT submitted_at
+       FROM chore_submissions
+       WHERE kid_id = ? AND status = 'approved'
+       ORDER BY submitted_at DESC
+       LIMIT 1000`,
+      kid.id,
+    );
+    expect(scansTable(streakPlan, 'chore_submissions')).toBe(false);
+    expect(streakPlan.join('\n')).toContain('chore_submissions_kid_approved_submitted');
+    expect(streakPlan.join('\n')).not.toContain('TEMP B-TREE');
+
+    const goalsCountPlan = await plan(
+      "SELECT COUNT(*) AS count FROM savings_goals WHERE kid_id = ? AND status = 'completed'",
+      kid.id,
+    );
+    expect(scansTable(goalsCountPlan, 'savings_goals')).toBe(false);
+    expect(goalsCountPlan.join('\n')).toContain('savings_goals_kid_completed');
+  });
 });

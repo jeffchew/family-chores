@@ -46,6 +46,7 @@ export interface ChoreBadgeRecord {
   choreWeeklyTargetDays: number | null;
   choreTiers: ChoreTier[] | null;
   title: string;
+  profileTitle: string;
   description: string;
   seasonLabel: string;
   metric: ChoreBadgeMetric;
@@ -62,7 +63,9 @@ export interface ChoreBadgeRecord {
 export interface CountdownChallengeRecord {
   id: number;
   title: string;
+  profileTitle: string;
   description: string;
+  seasonLabel: string;
   startsOn: string;
   endsOn: string;
   targetCount: number;
@@ -122,6 +125,7 @@ export interface KidChoreBadgeView {
   templateId: number;
   choreTitle: string;
   title: string;
+  profileTitle: string;
   description: string;
   seasonLabel: string;
   metric: ChoreBadgeMetric;
@@ -140,7 +144,9 @@ export interface KidChoreBadgeView {
 export interface KidCountdownChallengeView {
   id: number;
   title: string;
+  profileTitle: string | null;
   description: string;
+  seasonLabel: string;
   startsOn: string;
   endsOn: string;
   daysLeft: number;
@@ -207,6 +213,7 @@ interface ChoreBadgeRow {
   chore_weekly_target_days: number | null;
   chore_tiers_json: string | null;
   title: string;
+  profile_title: string;
   description: string;
   season_label: string;
   metric: ChoreBadgeMetric;
@@ -223,7 +230,9 @@ interface ChoreBadgeRow {
 interface ChallengeRow {
   id: number;
   title: string;
+  profile_title: string;
   description: string;
+  season_label: string;
   starts_on: string;
   ends_on: string;
   target_count: number;
@@ -248,6 +257,7 @@ function toBadgeRecord(row: ChoreBadgeRow): ChoreBadgeRecord {
     choreWeeklyTargetDays: row.chore_weekly_target_days,
     choreTiers: parseStoredChoreTiers(row.chore_tiers_json),
     title: row.title,
+    profileTitle: row.profile_title ?? '',
     description: row.description,
     seasonLabel: row.season_label ?? '',
     metric: row.metric,
@@ -272,7 +282,7 @@ export async function listChoreBadges(
       `SELECT b.id, b.template_id, t.title AS chore_title, t.icon AS chore_icon,
               t.weekly_target_days AS chore_weekly_target_days,
               t.tiers_json AS chore_tiers_json,
-              b.title, b.description, b.season_label, b.metric, b.threshold, b.bonus_cents,
+              b.title, b.profile_title, b.description, b.season_label, b.metric, b.threshold, b.bonus_cents,
               b.icon, b.qualifying_tiers_json, b.starts_on, b.ends_on, b.archived, b.created_at
        FROM chore_badges b
        JOIN chore_templates t ON t.id = b.template_id
@@ -295,7 +305,7 @@ export async function getChoreBadge(
       `SELECT b.id, b.template_id, t.title AS chore_title, t.icon AS chore_icon,
               t.weekly_target_days AS chore_weekly_target_days,
               t.tiers_json AS chore_tiers_json,
-              b.title, b.description, b.season_label, b.metric, b.threshold, b.bonus_cents,
+              b.title, b.profile_title, b.description, b.season_label, b.metric, b.threshold, b.bonus_cents,
               b.icon, b.qualifying_tiers_json, b.starts_on, b.ends_on, b.archived, b.created_at
        FROM chore_badges b
        JOIN chore_templates t ON t.id = b.template_id
@@ -309,6 +319,7 @@ export async function getChoreBadge(
 export interface CreateChoreBadgeInput {
   templateId: number;
   title: string;
+  profileTitle?: string;
   description: string;
   seasonLabel: string;
   metric: ChoreBadgeMetric;
@@ -331,13 +342,14 @@ export async function createChoreBadges(
     db
       .prepare(
         `INSERT INTO chore_badges
-           (template_id, title, description, season_label, metric, threshold, bonus_cents,
+           (template_id, title, profile_title, description, season_label, metric, threshold, bonus_cents,
             icon, qualifying_tiers_json, starts_on, ends_on, created_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       )
       .bind(
         b.templateId,
         b.title,
+        b.profileTitle ?? '',
         b.description,
         b.seasonLabel,
         b.metric,
@@ -360,6 +372,7 @@ export async function updateChoreBadge(
   id: number,
   input: {
     title: string;
+    profileTitle?: string;
     description: string;
     seasonLabel: string;
     metric: ChoreBadgeMetric;
@@ -375,13 +388,14 @@ export async function updateChoreBadge(
   const res = await db
     .prepare(
       `UPDATE chore_badges
-       SET title = ?, description = ?, season_label = ?, metric = ?, threshold = ?,
+       SET title = ?, profile_title = ?, description = ?, season_label = ?, metric = ?, threshold = ?,
            bonus_cents = ?, icon = ?, qualifying_tiers_json = ?, starts_on = ?, ends_on = ?,
            archived = ?
        WHERE id = ?`,
     )
     .bind(
       input.title,
+      input.profileTitle ?? '',
       input.description,
       input.seasonLabel,
       input.metric,
@@ -427,7 +441,9 @@ function mapChallengeRecords(
     return {
       id: row.id,
       title: row.title,
+      profileTitle: row.profile_title ?? '',
       description: row.description,
+      seasonLabel: row.season_label ?? '',
       startsOn: row.starts_on,
       endsOn: row.ends_on,
       targetCount: row.target_count,
@@ -447,7 +463,7 @@ function allBadgesQuery(db: D1Database, includeArchived: boolean): D1PreparedSta
       `SELECT b.id, b.template_id, t.title AS chore_title, t.icon AS chore_icon,
               t.weekly_target_days AS chore_weekly_target_days,
               t.tiers_json AS chore_tiers_json,
-              b.title, b.description, b.season_label, b.metric, b.threshold, b.bonus_cents,
+              b.title, b.profile_title, b.description, b.season_label, b.metric, b.threshold, b.bonus_cents,
               b.icon, b.qualifying_tiers_json, b.starts_on, b.ends_on, b.archived, b.created_at
        FROM chore_badges b
        JOIN chore_templates t ON t.id = b.template_id
@@ -461,7 +477,7 @@ function allBadgesQuery(db: D1Database, includeArchived: boolean): D1PreparedSta
 function allChallengesQuery(db: D1Database, includeArchived: boolean): D1PreparedStatement {
   return db
     .prepare(
-      `SELECT id, title, description, starts_on, ends_on, target_count, bonus_cents,
+      `SELECT id, title, profile_title, description, season_label, starts_on, ends_on, target_count, bonus_cents,
               icon, archived, created_at
        FROM countdown_challenges
        WHERE archived = 0 OR ? = 1
@@ -506,7 +522,9 @@ export async function getCountdownChallenge(
 
 export interface CountdownChallengeInput {
   title: string;
+  profileTitle?: string;
   description: string;
+  seasonLabel?: string;
   startsOn: string;
   endsOn: string;
   targetCount: number;
@@ -525,12 +543,14 @@ export async function createCountdownChallenge(
     db
       .prepare(
         `INSERT INTO countdown_challenges
-           (title, description, starts_on, ends_on, target_count, bonus_cents, icon, created_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+           (title, profile_title, description, season_label, starts_on, ends_on, target_count, bonus_cents, icon, created_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       )
       .bind(
         input.title,
+        input.profileTitle ?? '',
         input.description,
+        input.seasonLabel ?? '',
         input.startsOn,
         input.endsOn,
         input.targetCount,
@@ -568,13 +588,15 @@ export async function updateCountdownChallenge(
     db
       .prepare(
         `UPDATE countdown_challenges
-         SET title = ?, description = ?, starts_on = ?, ends_on = ?, target_count = ?,
+         SET title = ?, profile_title = ?, description = ?, season_label = ?, starts_on = ?, ends_on = ?, target_count = ?,
              bonus_cents = ?, icon = ?, archived = ?
          WHERE id = ?`,
       )
       .bind(
         input.title,
+        input.profileTitle ?? '',
         input.description,
+        input.seasonLabel ?? '',
         input.startsOn,
         input.endsOn,
         input.targetCount,
@@ -950,6 +972,7 @@ function evaluateKidAchievementsFromRows(
       templateId: b.templateId,
       choreTitle: b.choreTitle,
       title: b.title,
+      profileTitle: b.profileTitle.trim() || b.title,
       description: b.description,
       seasonLabel: b.seasonLabel,
       metric: b.metric,
@@ -997,7 +1020,9 @@ function evaluateKidAchievementsFromRows(
     challenges.push({
       id: ch.id,
       title: ch.title,
+      profileTitle: ch.profileTitle.trim() || null,
       description: ch.description,
+      seasonLabel: ch.seasonLabel,
       startsOn: ch.startsOn,
       endsOn: ch.endsOn,
       daysLeft,

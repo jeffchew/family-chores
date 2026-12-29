@@ -3,7 +3,7 @@
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
-import type { Me } from '../../src/web/api';
+import type { HouseholdProfileSummary, Me } from '../../src/web/api';
 import { ProfileMenu } from '../../src/web/ProfileMenu';
 import type { PreviewKid } from '../../src/web/views/ViewAsKid';
 
@@ -13,15 +13,37 @@ const kids: PreviewKid[] = [
   { id: 2, displayName: 'Maya', avatarVersion: null },
   { id: 3, displayName: 'Leo', avatarVersion: 7 },
 ];
+const siblings: HouseholdProfileSummary[] = [
+  {
+    id: 3,
+    displayName: 'Leo',
+    avatarVersion: 7,
+    featuredTitle: 'Winter Mozart',
+    totalEarnedBadges: 2,
+  },
+];
 
-function setup(me: Me, previewable: PreviewKid[] = []) {
+function setup(
+  me: Me,
+  previewable: PreviewKid[] = [],
+  siblingProfiles: HouseholdProfileSummary[] = [],
+) {
   const handlers = {
     onTheme: vi.fn(),
+    onOpenProfile: vi.fn(),
     onMySettings: vi.fn(),
     onSignOut: vi.fn(),
     onViewAs: vi.fn(),
   };
-  render(<ProfileMenu me={me} kids={previewable} themeSetting="dark" {...handlers} />);
+  render(
+    <ProfileMenu
+      me={me}
+      kids={previewable}
+      siblingProfiles={siblingProfiles}
+      themeSetting="dark"
+      {...handlers}
+    />,
+  );
   return handlers;
 }
 
@@ -112,5 +134,49 @@ describe('ProfileMenu', () => {
       .getAllByRole('tab', { hidden: true })
       .filter((t) => t.getAttribute('aria-selected') === 'true');
     expect(selected.map((t) => t.getAttribute('aria-label'))).toEqual(['Dark']);
+  });
+
+  it('offers My profile and sibling profile shortcuts to a kid (ADR 0046)', async () => {
+    const user = userEvent.setup();
+    const h = setup(kid, [], siblings);
+    await user.click(trigger());
+    await user.click(item('My profile'));
+    expect(h.onOpenProfile).toHaveBeenCalledWith(kid.id);
+    expect(isOpen()).toBe(false);
+
+    await user.click(trigger());
+    await user.click(item("Leo's profile"));
+    expect(h.onOpenProfile).toHaveBeenCalledWith(3);
+    expect(isOpen()).toBe(false);
+  });
+
+  it('hides Kid profiles for a parent with no active kids', () => {
+    setup(parent, []);
+    expect(screen.queryByText('Kid profiles')).toBeNull();
+  });
+
+  it('offers Kid profiles to a parent when active kids exist', async () => {
+    const user = userEvent.setup();
+    const h = setup(parent, kids);
+    await user.click(trigger());
+    await user.click(item('Kid profiles'));
+    expect(h.onOpenProfile).toHaveBeenCalledWith(kids[0]!.id);
+  });
+
+  it('shows the kid equipped title under their name instead of Kid when set', () => {
+    render(
+      <ProfileMenu
+        me={kid}
+        kids={[]}
+        featuredTitle="Fireside Bookworm"
+        themeSetting="dark"
+        onTheme={vi.fn()}
+        onMySettings={vi.fn()}
+        onSignOut={vi.fn()}
+        onViewAs={vi.fn()}
+      />,
+    );
+    expect(screen.getByText('Fireside Bookworm')).toBeTruthy();
+    expect(screen.queryByText('Kid')).toBeNull();
   });
 });

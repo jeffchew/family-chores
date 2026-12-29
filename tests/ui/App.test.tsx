@@ -9,6 +9,7 @@ import { ApiError, getCurrentUserId, setCurrentUser, type Me } from '../../src/w
 
 const mocks = vi.hoisted(() => ({
   api: vi.fn(),
+  getHouseholdProfiles: vi.fn(),
   fetch: vi.fn(),
   servedFromCache: false,
   cacheListeners: new Set<() => void>(),
@@ -26,6 +27,7 @@ const mocks = vi.hoisted(() => ({
 vi.mock('../../src/web/api', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../src/web/api')>()),
   api: mocks.api,
+  getHouseholdProfiles: mocks.getHouseholdProfiles,
   isServedFromCache: () => mocks.servedFromCache,
   onServedFromCacheChange: (listener: () => void) => {
     mocks.cacheListeners.add(listener);
@@ -162,6 +164,14 @@ vi.mock('../../src/web/views/AssistantModal', () => ({
     </div>
   ),
 }));
+vi.mock('../../src/web/views/KidProfile', () => ({
+  KidProfile: (p: { initialKidId: number | null; onBack: () => void }) => (
+    <div>
+      <p>{`screen: kid-profile kid=${p.initialKidId ?? 'none'}`}</p>
+      <button onClick={p.onBack}>profile back</button>
+    </div>
+  ),
+}));
 
 import { App } from '../../src/web/App';
 
@@ -250,6 +260,19 @@ beforeEach(() => {
     const handler = routes[`${method} ${path}`];
     if (!handler) throw new Error(`unexpected request ${method} ${path}`);
     return handler(body);
+  });
+  mocks.getHouseholdProfiles.mockReset();
+  mocks.getHouseholdProfiles.mockResolvedValue({
+    profiles: [
+      {
+        id: 2,
+        displayName: 'Maya',
+        avatarVersion: null,
+        featuredTitle: null,
+        totalEarnedBadges: 1,
+      },
+      { id: 3, displayName: 'Leo', avatarVersion: null, featuredTitle: null, totalEarnedBadges: 0 },
+    ],
   });
   mocks.fetch.mockReset();
   mocks.fetch.mockResolvedValue({ ok: true });
@@ -1143,7 +1166,7 @@ describe('App: demo', () => {
       order.push('read me');
       return demoKid;
     };
-    await pickPersona('Maya (Kid)');
+    await pickPersona('Maya');
     expect(await screen.findByText(/^screen: kid-screens me=2/)).toBeTruthy();
     expect(order).toEqual(['switch {"persona":"kid_1"}', 'wipe', 'read me']);
     expect(getCurrentUserId()).toBe(2);
@@ -1156,7 +1179,7 @@ describe('App: demo', () => {
     routes['POST /api/me/demo-switch'] = () => {
       throw new TypeError('Failed to fetch');
     };
-    await pickPersona('Maya (Kid)');
+    await pickPersona('Maya');
     expect(await screen.findByText('Could not switch demo user.')).toBeTruthy();
     expect(screen.getByText(/need a connection to switch demo users/)).toBeTruthy();
     expect(screen.getByText('screen: parent-home')).toBeTruthy();
@@ -1170,7 +1193,7 @@ describe('App: demo', () => {
     routes['POST /api/me/demo-switch'] = () => {
       throw new ApiError(400, 'bad_persona');
     };
-    await pickPersona('Leo (Kid)');
+    await pickPersona('Leo');
     expect(await screen.findByText(/Something went wrong/)).toBeTruthy();
     expect(screenText(/need a connection to switch/)).toBeNull();
     await user.click(screen.getByRole('button', { name: /close notification/i }));
@@ -1186,9 +1209,9 @@ describe('App: demo', () => {
       if (attempts === 1) throw new ApiError(500, 'oops');
       return demoKid;
     };
-    await pickPersona('Maya (Kid)');
+    await pickPersona('Maya');
     expect(await screen.findByText(/need a connection to switch demo users/)).toBeTruthy();
-    await pickPersona('Maya (Kid)');
+    await pickPersona('Maya');
     expect(await screen.findByText(/^screen: kid-screens me=2/)).toBeTruthy();
     expect(text('Could not switch demo user.')).toBeNull();
   });

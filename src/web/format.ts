@@ -174,6 +174,25 @@ export function formatTime(epochSeconds: number): string {
   });
 }
 
+/** A UTC epoch-seconds time as month and year in household local time, e.g. "Dec 2026". */
+export function formatMonthYear(epochSeconds: number): string {
+  return new Date(epochSeconds * 1000).toLocaleDateString('en-US', {
+    month: 'short',
+    year: 'numeric',
+    timeZone: householdTimeZone,
+  });
+}
+
+/** A UTC epoch-seconds time as short date with year in household local time, e.g. "Dec 24, 2026". */
+export function formatDateWithYear(epochSeconds: number): string {
+  return new Date(epochSeconds * 1000).toLocaleDateString('en-US', {
+    month: 'short',
+    day: 'numeric',
+    year: 'numeric',
+    timeZone: householdTimeZone,
+  });
+}
+
 /**
  * Parent review card subtitle for a pending chore: the day/period the chore is for, plus when it
  * was submitted so two entries sent minutes apart stand out from morning vs evening repeats.

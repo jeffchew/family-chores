@@ -50,7 +50,7 @@ Parents define recurring or one-off chores and rewards. Kids check off chores, s
 - **Append-only ledger & rewards shop:** Integer-cent accounting, per-kid shop switches, daily purchase limits, reserved points while awaiting approval, and synthesized Web Audio celebration chimes (plus easy custom `.mp3` overrides in [public/sounds/README.md](public/sounds/README.md)).
 - **Savings & Time Vaults:** Kids can move spendable money into a 1%/week Savings account (with optional Auto-Save) or lock funds into 14-, 30-, or 90-day Time Vault CDs to practice delayed gratification.
 - **Savings goals & forecast:** Kids can save toward a target amount or a shop reward, track progress across Savings and Time Vaults, experiment with weekly what-if sliders ("Try a different plan") on a deterministic forecast chart, get a weekly Home pace card, and share goal progress on Parent Insights.
-- **Habits, badges & challenges:** Weekly/monthly habit streaks, tiered per-chore achievement badges, countdown challenges, and charts for both kids ("My progress") and parents ("Insights").
+- **Habits, badges & kid profiles:** Weekly/monthly habit streaks, tiered per-chore achievement badges, countdown challenges, charts for both kids ("My progress") and parents ("Insights"), and shareable money-free kid profiles grouped by season with equipped titles and pinned badges.
 - **Offline-ready PWA:** Kids can check off chores with no signal; submissions queue locally and sync when back online.
 - **Optional extras:**
   - **Android APK:** Sideloadable Capacitor WebView wrapper (with optional Firebase push notifications) so kids can open the app even when Google Family Link locks Chrome. See [docs/android-app.md](docs/android-app.md).

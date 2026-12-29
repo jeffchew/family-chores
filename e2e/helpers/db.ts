@@ -134,6 +134,7 @@ export function resetHousehold(names: HouseholdNames = DEFAULT_HOUSEHOLD_NAMES):
         'push_tokens',
         'sessions',
         'login_challenges',
+        'kid_profiles',
         'user_avatars',
         'users',
       ];

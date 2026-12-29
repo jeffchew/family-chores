@@ -86,19 +86,19 @@ export const BADGE_ART_CHOICES: readonly BadgeArtChoice[] = [
   {
     key: 'badge-2027-winter-typing-2',
     label: '2027 Winter Typing · Tier 2 (Blizzard Typist)',
-    src: '/badges/badge-2027-winter-typing-2.svg',
+    src: '/badges/badge-2027-winter-typing-2.webp',
     group: '2027 Winter · Typing',
   },
   {
     key: 'badge-2027-winter-typing-3',
     label: '2027 Winter Typing · Tier 3 (Ice Keyboard Ninja)',
-    src: '/badges/badge-2027-winter-typing-3.svg',
+    src: '/badges/badge-2027-winter-typing-3.webp',
     group: '2027 Winter · Typing',
   },
   {
     key: 'badge-2027-winter-typing-4',
     label: '2027 Winter Typing · Tier 4 (Winter Typing Wizard)',
-    src: '/badges/badge-2027-winter-typing-4.svg',
+    src: '/badges/badge-2027-winter-typing-4.webp',
     group: '2027 Winter · Typing',
   },
   // 2027 Winter — Dishes

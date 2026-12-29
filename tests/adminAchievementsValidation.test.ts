@@ -3,7 +3,7 @@
 //
 // Why: these routes decide how much money a badge or challenge pays out and for which chores.
 // tests/achievements.test.ts covers the happy flows; this file pins down every refusal, so a
-// loosened rule cannot let a $100,000 bonus, a back-dated badge or a malformed ladder through
+// loosened rule cannot let a $100,000 bonus, an inverted date range or a malformed ladder through
 // unnoticed. Rejected requests must also leave nothing behind in the database.
 import { env } from 'cloudflare:workers';
 import { beforeEach, describe, expect, it } from 'vitest';
@@ -71,9 +71,12 @@ describe('POST /api/admin/chore-badges validation', () => {
     ['a season label that is not text', () => badgeBody({ seasonLabel: 5 })],
     ['a season label over 40 characters', () => badgeBody({ seasonLabel: 'x'.repeat(41) })],
     ['a start date that is not a date', () => badgeBody({ startsOn: 'tomorrow' })],
-    ['a start date in the past (no back-dated credit)', () => badgeBody({ startsOn: yesterday })],
     ['an end date that is not a date', () => badgeBody({ endsOn: 'soon' })],
     ['an end date before the start date', () => badgeBody({ startsOn: tomorrow, endsOn: today })],
+    [
+      'an end date before a backdated start date',
+      () => badgeBody({ startsOn: yesterday, endsOn: shiftYmd(today, -2) }),
+    ],
     ['a missing title', () => badgeBody({ title: undefined })],
     ['a blank title', () => badgeBody({ title: '   ' })],
     ['a title over 80 characters', () => badgeBody({ title: 'x'.repeat(81) })],
@@ -206,6 +209,26 @@ describe('POST /api/admin/chore-badges validation', () => {
       seasonLabel: 'Summer',
       startsOn: tomorrow,
       endsOn: tomorrow,
+    });
+  });
+
+  it('allows a past start date so parents can align mid-season badge ladders', async () => {
+    const res = await call('POST', '/api/admin/chore-badges', {
+      as: parent,
+      body: badgeBody({
+        seasonLabel: '2027 Winter',
+        startsOn: yesterday,
+        endsOn: shiftYmd(today, 30),
+      }),
+    });
+    expect(res.status).toBe(201);
+    const { badge } = (await res.json()) as {
+      badge: { startsOn: string; endsOn: string | null; seasonLabel: string };
+    };
+    expect(badge).toMatchObject({
+      seasonLabel: '2027 Winter',
+      startsOn: yesterday,
+      endsOn: shiftYmd(today, 30),
     });
   });
 

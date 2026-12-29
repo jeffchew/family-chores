@@ -36,12 +36,14 @@ describe('DemoBanner', () => {
 
     // Carbon v12 Popover autoAlign leaves `visibility: hidden` in happy-dom (zero layout boxes),
     // which zeroes ARIA name calculation on descendants, so locate the buttons via their text.
-    const mayaBtn = screen.getByText('Maya (Kid)').closest('button') as HTMLButtonElement | null;
+    const mayaBtn = screen.getByText('Maya').closest('button') as HTMLButtonElement | null;
     expect(mayaBtn).not.toBeNull();
     expect(mayaBtn?.disabled).toBe(true);
+    expect(mayaBtn?.getAttribute('aria-current')).toBe('true');
 
-    const alexBtn = screen.getByText('Alex (Parent)').closest('button') as HTMLButtonElement | null;
+    const alexBtn = screen.getByText('Alex').closest('button') as HTMLButtonElement | null;
     expect(alexBtn).not.toBeNull();
+    expect(alexBtn?.getAttribute('aria-current')).toBeNull();
     fireEvent.click(alexBtn!);
     expect(onSwitch).toHaveBeenCalledWith('parent');
   });

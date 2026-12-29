@@ -37,11 +37,13 @@ import {
 import {
   api,
   ApiError,
+  getHouseholdProfiles,
   isOutage,
   isServedFromCache,
   onServedFromCacheChange,
   setCurrentUser,
   type DemoPersonaKey,
+  type HouseholdProfileSummary,
   type Me,
 } from './api';
 import { DemoBanner } from './DemoBanner';
@@ -88,6 +90,9 @@ const ChallengesAndBadges = lazy(() =>
 const Rewards = lazy(() => import('./views/Rewards').then((m) => ({ default: m.Rewards })));
 const ParentHistory = lazy(() =>
   import('./views/ParentHistory').then((m) => ({ default: m.ParentHistory })),
+);
+const KidProfile = lazy(() =>
+  import('./views/KidProfile').then((m) => ({ default: m.KidProfile })),
 );
 
 /** Shown when the online-only assistant is opened while offline. */
@@ -213,6 +218,10 @@ export function App() {
   const [insightsOpen, setInsightsOpen] = useState(false);
   // Which tab KidInsights starts on (0 = Overview, 2 = Achievements when opened via shortcut).
   const [kidInsightsInitialTab, setKidInsightsInitialTab] = useState(0);
+  // Active kid profile showcase (ADR 0046), or null when closed.
+  const [profileKidId, setProfileKidId] = useState<number | null>(null);
+  const [profileRefreshNonce, setProfileRefreshNonce] = useState(0);
+  const [householdProfiles, setHouseholdProfiles] = useState<HouseholdProfileSummary[]>([]);
   // Offline state (spec section 6). `offline` follows the browser's own connection flag, and
   // `fromCache` is true while the screen is showing answers saved on this device. Either one
   // shows the notice, because a Worker that errors is as unreachable as no signal.
@@ -225,6 +234,25 @@ export function App() {
   // The kids a parent can preview, read again on every page change so a picture a parent just set
   // in Manage people shows up in the profile menu.
   const kids = useActiveKids(me?.role === 'parent', page);
+
+  // Active household kid profile summaries for ProfileMenu sibling links and the profile switcher
+  // (ADR 0046). Refreshes when signing in, changing pages, or saving profile customizations.
+  const meId = me?.id ?? null;
+  useEffect(() => {
+    if (meId === null) return;
+    let cancelled = false;
+    getHouseholdProfiles()
+      .then((res) => {
+        if (!cancelled) setHouseholdProfiles(res.profiles);
+      })
+      .catch(() => {
+        // Keep previous cached list on transient failure; profile links are non-blocking.
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [meId, page, profileRefreshNonce]);
+  const activeHouseholdProfiles = meId === null ? [] : householdProfiles;
 
   // Saves the choice, and tints the browser's address bar to match the page.
   function changeTheme(next: ThemeSettingType) {
@@ -354,6 +382,7 @@ export function App() {
       onTapped: () => {
         setChatOpen(false);
         setChatPrompt(null);
+        setProfileKidId(null);
         setInsightsOpen(false);
         setPreviewKid(null);
         setPage('home');
@@ -368,15 +397,32 @@ export function App() {
   const inSubView = Boolean(
     me &&
     (chatOpen ||
+      profileKidId !== null ||
       insightsOpen ||
       previewKid !== null ||
       page !== 'home' ||
       (me.role !== 'parent' && kidView !== 'home')),
   );
-  const subViewRef = useRef({ chatOpen, insightsOpen, previewKid, page, kidView, role: me?.role });
+  const subViewRef = useRef({
+    chatOpen,
+    profileKidId,
+    insightsOpen,
+    previewKid,
+    page,
+    kidView,
+    role: me?.role,
+  });
   useEffect(() => {
-    subViewRef.current = { chatOpen, insightsOpen, previewKid, page, kidView, role: me?.role };
-  }, [chatOpen, insightsOpen, previewKid, page, kidView, me?.role]);
+    subViewRef.current = {
+      chatOpen,
+      profileKidId,
+      insightsOpen,
+      previewKid,
+      page,
+      kidView,
+      role: me?.role,
+    };
+  }, [chatOpen, profileKidId, insightsOpen, previewKid, page, kidView, me?.role]);
 
   const pushedHistoryRef = useRef(false);
   useEffect(() => {
@@ -395,6 +441,8 @@ export function App() {
       if (cur.chatOpen) {
         setChatOpen(false);
         setChatPrompt(null);
+      } else if (cur.profileKidId !== null) {
+        setProfileKidId(null);
       } else if (cur.insightsOpen) {
         setInsightsOpen(false);
       } else if (cur.previewKid && cur.kidView !== 'home') {
@@ -421,8 +469,9 @@ export function App() {
     setChatPrompt(null);
   }
 
-  // Opens a page and leaves any kid preview or Insights view.
+  // Opens a page and leaves any kid preview, Profile, or Insights view.
   function openPage(next: Page) {
+    setProfileKidId(null);
     setInsightsOpen(false);
     setPreviewKid(null);
     if (next === 'history') setHistoryKidId(undefined);
@@ -431,6 +480,7 @@ export function App() {
 
   // Jumps from ParentHome straight to History & ledger pre-filtered to one kid.
   function openHistoryForKid(kidId: number) {
+    setProfileKidId(null);
     setInsightsOpen(false);
     setPreviewKid(null);
     setHistoryKidId(kidId);
@@ -451,6 +501,7 @@ export function App() {
       setSignOutError(null);
       setChatOpen(false);
       setChatPrompt(null);
+      setProfileKidId(null);
       setInsightsOpen(false);
       setHistoryKidId(undefined);
       setPreviewKid(null);
@@ -494,6 +545,7 @@ export function App() {
       setSignOutError(null);
       setChatOpen(false);
       setChatPrompt(null);
+      setProfileKidId(null);
       setInsightsOpen(false);
       setMe(null);
       setPage('home');
@@ -538,6 +590,7 @@ export function App() {
                     href="#"
                     onClick={(e) => {
                       e.preventDefault();
+                      setProfileKidId(null);
                       setInsightsOpen(false);
                       setHistoryKidId(undefined);
                       setPage('home');
@@ -550,8 +603,9 @@ export function App() {
                   <HeaderGlobalBar>
                     <HeaderGlobalAction
                       aria-label="Insights"
-                      isActive={insightsOpen}
+                      isActive={insightsOpen && profileKidId === null}
                       onClick={() => {
+                        setProfileKidId(null);
                         setKidInsightsInitialTab(0);
                         setInsightsOpen((open) => !open);
                       }}
@@ -577,11 +631,27 @@ export function App() {
                     <ProfileMenu
                       me={me}
                       kids={kids}
+                      siblingProfiles={
+                        me.role === 'kid'
+                          ? activeHouseholdProfiles.filter((p) => p.id !== me.id)
+                          : []
+                      }
+                      featuredTitle={
+                        me.role === 'kid'
+                          ? (activeHouseholdProfiles.find((p) => p.id === me.id)?.featuredTitle ??
+                            null)
+                          : null
+                      }
                       themeSetting={themeSetting}
                       onTheme={changeTheme}
+                      onOpenProfile={(kidId) => {
+                        const target = kidId ?? (me.role === 'kid' ? me.id : (kids[0]?.id ?? null));
+                        if (target !== null) setProfileKidId(target);
+                      }}
                       onMySettings={() => openPage('mySettings')}
                       onSignOut={() => void signOut()}
                       onViewAs={(kid) => {
+                        setProfileKidId(null);
                         setInsightsOpen(false);
                         setPage('home');
                         setPreviewKid(kid);
@@ -605,7 +675,12 @@ export function App() {
                         <SideNavLink
                           key={link.page}
                           href="#"
-                          isActive={!previewKid && !insightsOpen && page === link.page}
+                          isActive={
+                            !previewKid &&
+                            !insightsOpen &&
+                            profileKidId === null &&
+                            page === link.page
+                          }
                           onClick={(e: { preventDefault: () => void }) => {
                             e.preventDefault();
                             openPage(link.page);
@@ -656,7 +731,37 @@ export function App() {
                       }}
                     />
                   )}
-                  {insightsOpen ? (
+                  {profileKidId !== null ? (
+                    <LazyViewErrorBoundary
+                      key={`kid-profile-${profileKidId}`}
+                      title="Could not open profile."
+                      offlineTitle="Profiles need a connection."
+                      backLabel="Back"
+                      onBack={() => setProfileKidId(null)}
+                    >
+                      <Suspense fallback={<InlineLoading description="Loading profile" />}>
+                        <KidProfile
+                          key={profileKidId}
+                          me={me}
+                          initialKidId={profileKidId}
+                          initialProfiles={activeHouseholdProfiles}
+                          preview={previewKid}
+                          offline={offline}
+                          onBack={() => setProfileKidId(null)}
+                          onExitPreview={
+                            previewKid
+                              ? () => {
+                                  setProfileKidId(null);
+                                  setInsightsOpen(false);
+                                  setPreviewKid(null);
+                                }
+                              : undefined
+                          }
+                          onProfileChanged={() => setProfileRefreshNonce((n) => n + 1)}
+                        />
+                      </Suspense>
+                    </LazyViewErrorBoundary>
+                  ) : insightsOpen ? (
                     previewKid || !isParent ? (
                       <LazyViewErrorBoundary
                         key={`kid-insights-${previewKid?.id ?? 'me'}-${kidInsightsInitialTab}`}
@@ -671,6 +776,7 @@ export function App() {
                             preview={previewKid ?? undefined}
                             initialTab={kidInsightsInitialTab}
                             onBack={() => setInsightsOpen(false)}
+                            onOpenProfile={() => setProfileKidId(previewKid?.id ?? me.id)}
                             onExitPreview={
                               previewKid
                                 ? () => {
@@ -712,6 +818,11 @@ export function App() {
                         setKidInsightsInitialTab(2);
                         setInsightsOpen(true);
                       }}
+                      onOpenProfile={() => setProfileKidId(previewKid.id)}
+                      featuredTitle={
+                        activeHouseholdProfiles.find((p) => p.id === previewKid.id)
+                          ?.featuredTitle ?? null
+                      }
                     />
                   ) : page === 'mySettings' ? (
                     <LazyViewErrorBoundary
@@ -743,6 +854,10 @@ export function App() {
                         setKidInsightsInitialTab(2);
                         setInsightsOpen(true);
                       }}
+                      onOpenProfile={() => setProfileKidId(me.id)}
+                      featuredTitle={
+                        activeHouseholdProfiles.find((p) => p.id === me.id)?.featuredTitle ?? null
+                      }
                     />
                   ) : page === 'history' ? (
                     <LazyViewErrorBoundary
@@ -817,7 +932,11 @@ export function App() {
                       </Suspense>
                     </LazyViewErrorBoundary>
                   ) : (
-                    <ParentHome onViewHistory={openHistoryForKid} />
+                    <ParentHome
+                      onViewHistory={openHistoryForKid}
+                      kidProfiles={activeHouseholdProfiles}
+                      onOpenProfile={(kidId) => setProfileKidId(kidId)}
+                    />
                   )}
                 </Content>
               </>

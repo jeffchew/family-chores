@@ -31,6 +31,11 @@ import { createChatRoutes } from './routes/chat';
 import { createDiagnosticsRoutes } from './routes/diagnostics';
 import { createAdminGoalRoutes, createMeGoalRoutes } from './routes/goalRoutes';
 import { createMeRoutes } from './routes/me';
+import {
+  createAdminProfileRoutes,
+  createMeProfileRoutes,
+  createProfileRoutes,
+} from './routes/profiles';
 
 /**
  * Builds the whole API. A function (not a top-level constant) so tests can pass a fake mailer,
@@ -89,6 +94,7 @@ export function createApp(
   });
 
   app.use('/api/me/*', requireSession);
+  app.use('/api/profiles/*', requireSession);
   app.use('/api/admin/*', requireSession, requireRole('parent'));
 
   // Sign-in: request a code, verify it, get a session cookie.
@@ -100,10 +106,13 @@ export function createApp(
   // Read-only, PII-free operational diagnostics snapshot (bearer-secret protected).
   app.route('/api/diagnostics', createDiagnosticsRoutes());
 
-  // Signed-in routes. `me` is for the caller's own data, `admin` is parents only.
+  // Signed-in routes. `me` is for the caller's own data, `profiles` is the money-free household
+  // kid showcase (ADR 0046), and `admin` is parents only.
   app.route('/api/me', createMeRoutes(push));
   app.route('/api/me', createChatRoutes(fetcher));
   app.route('/api/me', createMeGoalRoutes());
+  app.route('/api/me', createMeProfileRoutes());
+  app.route('/api/profiles', createProfileRoutes());
   app.route('/api/admin', createAdminRoutes());
   app.route('/api/admin', createAdminAchievementRoutes());
   app.route('/api/admin', createAdminChatInsightsRoutes(fetcher));
@@ -114,6 +123,7 @@ export function createApp(
   app.route('/api/admin', createAdminReviewRoutes(push));
   app.route('/api/admin', createAdminAdjustmentRoutes(push));
   app.route('/api/admin', createAdminGoalRoutes());
+  app.route('/api/admin', createAdminProfileRoutes());
 
   // Any other /api path is a real 404 in JSON. Without this, the static-assets fallback would
   // answer with index.html, which breaks API clients. Must stay after every real route.

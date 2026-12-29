@@ -58,6 +58,7 @@ export function KidHomeHabitsBanner({
   const [data, setData] = useState<KidAchievementsSummary | null>(null);
   const [busyKey, setBusyKey] = useState<string | null>(null);
   const [claimedMsg, setClaimedMsg] = useState<string | null>(null);
+  const [claimedSub, setClaimedSub] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   const load = useCallback(async () => {
@@ -88,7 +89,12 @@ export function KidHomeHabitsBanner({
 
   if (!hasContent) return null;
 
-  async function runClaim(key: string, label: string, fn: () => Promise<{ bonusCents: number }>) {
+  async function runClaim(
+    key: string,
+    label: string,
+    fn: () => Promise<{ bonusCents: number }>,
+    unlockedTitle?: string | null,
+  ) {
     setError(null);
     setBusyKey(key);
     try {
@@ -98,6 +104,9 @@ export function KidHomeHabitsBanner({
         res.bonusCents > 0
           ? `Claimed ${label} (+${formatDollars(res.bonusCents)})!`
           : `Unlocked ${label}!`,
+      );
+      setClaimedSub(
+        unlockedTitle ? `Unlocked title: ${unlockedTitle} — equip it on your profile!` : null,
       );
       await load();
       onClaimed();
@@ -175,7 +184,8 @@ export function KidHomeHabitsBanner({
         icon: b.icon,
         seasonLabel: b.seasonLabel,
         endsOn: b.endsOn,
-        onClaim: () => runClaim(key, b.title, () => claimChoreBadge(b.id, previewId)),
+        onClaim: () =>
+          runClaim(key, b.title, () => claimChoreBadge(b.id, previewId), b.profileTitle ?? b.title),
       });
     }
   }
@@ -190,7 +200,13 @@ export function KidHomeHabitsBanner({
         bonusCents: ch.bonusCents,
         icon: ch.icon,
         endsOn: ch.endsOn,
-        onClaim: () => runClaim(key, ch.title, () => claimCountdownChallenge(ch.id, previewId)),
+        onClaim: () =>
+          runClaim(
+            key,
+            ch.title,
+            () => claimCountdownChallenge(ch.id, previewId),
+            ch.profileTitle ?? null,
+          ),
       });
     }
   }
@@ -202,8 +218,10 @@ export function KidHomeHabitsBanner({
           kind="success"
           lowContrast
           title={claimedMsg}
+          subtitle={claimedSub ?? undefined}
           onClose={() => {
             setClaimedMsg(null);
+            setClaimedSub(null);
             return false;
           }}
         />
@@ -292,6 +310,12 @@ export function KidHomeHabitsBanner({
                 <div>
                   <h2 className="countdown-title">{ch.title}</h2>
                   {ch.description && <p className="countdown-desc">{ch.description}</p>}
+                  {ch.profileTitle && (
+                    <p className="badge-unlock-title">
+                      <Trophy size={14} aria-hidden="true" />
+                      <span>Unlocks title: {ch.profileTitle}</span>
+                    </p>
+                  )}
                 </div>
                 <div className="countdown-tags">
                   <Tag type={ch.daysLeft <= 2 ? 'red' : 'purple'} size="sm">

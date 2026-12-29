@@ -20,7 +20,7 @@ We want a focused, parent-configured engagement system built directly on existin
 - **End-of-week instant claim (zero cron):** once a Mon–Sun week has ended (`week_start < currentWeekStart`), if the kid reached `weekly_target_days` distinct approved days and `weekly_bonus_cents > 0` and has not yet claimed that `(kid_id, template_id, week_start)`, the payout appears as **Ready to claim**.
 - **Multi-week streak:** consecutive qualifying weeks count as a habit's weekly streak (counting backward from the current week if already met, otherwise from the previous completed week).
 
-### 2. Per-chore achievement badges (no retroactive back-pay)
+### 2. Per-chore achievement badges
 
 - Parents create custom **per-chore achievements** (individually or in multi-tier ladders, with optional quick presets) linked to any `chore_templates.id`:
   - `title` (e.g. `"Reading Champion"`, `"Dish Defender"`, `"Keyboard Ninja"`), optional `description`, optional `icon` (defaults to the chore's Carbon icon).
@@ -31,7 +31,7 @@ We want a focused, parent-configured engagement system built directly on existin
   - `threshold`: positive integer (`1` to `3650`).
   - `bonus_cents`: integer `0` to `100_000` credited on claim (`0` allows trophy-only badges).
   - `season_label`: optional label such as `"2027 Winter"` or `"2027 Spring"` shown on earned and active seasonal trophies.
-  - `starts_on`: defaults to the creation NY date (`YYYY-MM-DD`) and may be set to a future date to queue upcoming seasons in advance (past dates are rejected on create so there is no retroactive back-pay). Badges with `today < starts_on` stay hidden from kids until their start date arrives.
+  - `starts_on`: defaults to the creation NY date (`YYYY-MM-DD`), may be set to a future date to queue upcoming seasons in advance, or may be backdated when a parent intentionally aligns a mid-season badge ladder with the rest of the season. Badges with `today < starts_on` stay hidden from kids until their start date arrives.
   - `ends_on`: optional inclusive NY end date (`>= starts_on`) for seasonal badges. Completions after `ends_on` do not count; unearned badges hide once `ends_on` passes, while qualified/claimed trophies stay visible so kids never lose earned seasonal rewards.
 - Archiving a badge stops new progress/claims while keeping already-claimed trophies visible in the kid's Trophy Case.
 

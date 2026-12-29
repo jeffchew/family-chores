@@ -10,8 +10,9 @@
 
 import { useState } from 'react';
 import { ThemeSettings, ThemeSwitcher } from '@carbon-labs/react-theme-settings';
+import { Trophy } from '@carbon/icons-react';
 import { HeaderGlobalAction, Popover, PopoverContent } from '@carbon/react';
-import type { Me } from './api';
+import type { HouseholdProfileSummary, Me } from './api';
 import { Avatar } from './Avatar';
 import type { PreviewKid } from './views/ViewAsKid';
 
@@ -22,8 +23,13 @@ interface ProfileMenuProps {
   me: Me;
   /** The kids a parent can preview. Empty for a kid. */
   kids: PreviewKid[];
+  /** Other active kids in the household whose showcase profiles a kid can view (ADR 0046). */
+  siblingProfiles?: HouseholdProfileSummary[];
+  /** Equipped profile title for a signed-in kid, shown under their name (ADR 0046). */
+  featuredTitle?: string | null;
   themeSetting: ThemeSettingType;
   onTheme: (next: ThemeSettingType) => void;
+  onOpenProfile?: (kidId?: number) => void;
   onMySettings: () => void;
   onSignOut: () => void;
   onViewAs: (kid: PreviewKid) => void;
@@ -33,8 +39,11 @@ interface ProfileMenuProps {
 export function ProfileMenu({
   me,
   kids,
+  siblingProfiles = [],
+  featuredTitle = null,
   themeSetting,
   onTheme,
+  onOpenProfile,
   onMySettings,
   onSignOut,
   onViewAs,
@@ -69,7 +78,14 @@ export function ProfileMenu({
           <Avatar person={me} own size="lg" />
           <div>
             <p className="profile-menu-name">{me.displayName}</p>
-            <p className="profile-menu-role">{me.role === 'parent' ? 'Parent' : 'Kid'}</p>
+            {me.role === 'kid' && featuredTitle ? (
+              <p className="profile-menu-title">
+                <Trophy size={14} aria-hidden="true" />
+                <span>{featuredTitle}</span>
+              </p>
+            ) : (
+              <p className="profile-menu-role">{me.role === 'parent' ? 'Parent' : 'Kid'}</p>
+            )}
           </div>
         </div>
         {/* The legend names the group for a screen reader and is hidden on screen. */}
@@ -77,6 +93,17 @@ export function ProfileMenu({
           <ThemeSwitcher value={themeSetting} onChange={onTheme} />
         </ThemeSettings>
         <ul className="profile-menu-list">
+          {onOpenProfile && (me.role === 'kid' || kids.length > 0) && (
+            <li>
+              <button
+                type="button"
+                className="profile-menu-item"
+                onClick={choose(() => onOpenProfile(me.role === 'kid' ? me.id : kids[0]?.id))}
+              >
+                {me.role === 'kid' ? 'My profile' : 'Kid profiles'}
+              </button>
+            </li>
+          )}
           <li>
             <button type="button" className="profile-menu-item" onClick={choose(onMySettings)}>
               My settings
@@ -88,6 +115,21 @@ export function ProfileMenu({
             </button>
           </li>
         </ul>
+        {me.role === 'kid' && onOpenProfile && siblingProfiles.length > 0 && (
+          <ul className="profile-menu-list profile-menu-divided">
+            {siblingProfiles.map((sibling) => (
+              <li key={sibling.id}>
+                <button
+                  type="button"
+                  className="profile-menu-item"
+                  onClick={choose(() => onOpenProfile(sibling.id))}
+                >
+                  {sibling.displayName}&apos;s profile
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
         {me.role === 'parent' && kids.length > 0 && (
           <ul className="profile-menu-list profile-menu-divided">
             {kids.map((kid) => (

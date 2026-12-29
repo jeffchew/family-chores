@@ -51,8 +51,8 @@ test.describe('demo mode (ADR 0037)', () => {
     ).toBeVisible();
 
     await page.getByRole('button', { name: 'Switch demo user' }).click();
-    await expect(page.getByRole('button', { name: /Maya \(Kid\)/ })).toBeDisabled();
-    await page.getByRole('button', { name: /Alex \(Parent\)/ }).click();
+    await expect(page.getByRole('button', { name: /Maya\s+Kid/ })).toBeDisabled();
+    await page.getByRole('button', { name: /Alex\s+Parent/ }).click();
 
     // Parent Home loads with Maya's newly submitted Reading chore ready to approve.
     await expect(page.getByRole('heading', { name: 'Home', level: 1 })).toBeVisible();

@@ -495,7 +495,9 @@ describe('ChallengesAndBadges adding a challenge', () => {
         '/api/admin/challenges',
         {
           title: 'Reading race',
+          profileTitle: '',
           description: 'Read every day',
+          seasonLabel: '',
           startsOn: tomorrow,
           endsOn: nextWeek,
           targetCount: 20,
@@ -701,7 +703,9 @@ describe('ChallengesAndBadges editing and archiving a challenge', () => {
         '/api/admin/challenges/10',
         {
           title: 'Summer reading',
+          profileTitle: '',
           description: 'Read daily',
+          seasonLabel: '',
           startsOn: nextWeek,
           endsOn: householdToday(40),
           targetCount: 30,
@@ -831,16 +835,13 @@ describe('ChallengesAndBadges adding a badge ladder', () => {
     expect(screen.getByText('Pick a start date.')).toBeTruthy();
   });
 
-  it('refuses a start date in the past, because a new badge only counts going forward', async () => {
+  it('allows a start date in the past so parents can backdate a mid-season ladder', async () => {
     const u = user();
     await openForm(u);
     await fillValid(u);
     setDate('Start date', lastWeek);
     await u.click(saveButton());
-    expect(
-      screen.getByText('Start date cannot be in the past (new badges only count going forward).'),
-    ).toBeTruthy();
-    expect(callsTo(apiMock, 'POST')).toEqual([]);
+    expect(lastWrite()).toMatchObject(['POST', '/api/admin/chore-badges', { startsOn: lastWeek }]);
   });
 
   it('accepts a badge that starts today', async () => {
@@ -954,8 +955,14 @@ describe('ChallengesAndBadges adding a badge ladder', () => {
           icon: null,
           qualifyingTiers: null,
           tiers: [
-            { title: 'Bookworm', threshold: 10, bonusCents: 100, icon: null },
-            { title: 'Library legend', threshold: 30, bonusCents: 250, icon: null },
+            { title: 'Bookworm', profileTitle: '', threshold: 10, bonusCents: 100, icon: null },
+            {
+              title: 'Library legend',
+              profileTitle: '',
+              threshold: 30,
+              bonusCents: 250,
+              icon: null,
+            },
           ],
         },
       ],
@@ -1225,14 +1232,16 @@ describe('ChallengesAndBadges editing and archiving a badge', () => {
     expect(screen.queryByLabelText(/^Remove tier/)).toBeNull();
   });
 
-  it('does not refuse a start date that is already in the past', async () => {
+  it('keeps a start date that is already in the past', async () => {
     const u = user();
     await openEdit(u);
     await u.click(saveButton());
-    expect(
-      screen.queryByText('Start date cannot be in the past (new badges only count going forward).'),
-    ).toBeNull();
     expect(callsTo(apiMock, 'PUT')).toHaveLength(1);
+    expect(lastWrite()).toMatchObject([
+      'PUT',
+      '/api/admin/chore-badges/20',
+      { startsOn: lastWeek },
+    ]);
   });
 
   it('sends the change to that badge’s own address, with the payout in whole cents', async () => {
@@ -1248,6 +1257,7 @@ describe('ChallengesAndBadges editing and archiving a badge', () => {
         '/api/admin/chore-badges/20',
         {
           title: 'Bookworm',
+          profileTitle: '',
           seasonLabel: '2027 Winter',
           startsOn: lastWeek,
           endsOn: nextWeek,

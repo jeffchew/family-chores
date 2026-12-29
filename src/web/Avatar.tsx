@@ -23,19 +23,21 @@ export function initials(name: string): string {
 
 /**
  * `own` says the picture belongs to the signed-in person, so it is read from /api/me/avatar.
- * Anyone else's is read through the parent-only route, which is fine because only parents are
- * ever shown another person's picture.
+ * `profile` reads an active kid's picture from /api/profiles/:id/avatar (for household kid
+ * profiles, ADR 0046). Otherwise it reads through the parent-only /api/admin/people/:id/avatar.
  */
 export function Avatar({
   person,
   own = false,
+  profile = false,
   size = 'md',
 }: {
   person: { id: number; displayName: string; avatarVersion: number | null };
   own?: boolean;
+  profile?: boolean;
   size?: AvatarSize;
 }) {
-  const url = avatarUrl(person, own);
+  const url = avatarUrl(person, own, profile);
   // The URL that failed to load, so a broken or offline image falls back to initials instead of
   // showing the browser's broken-image icon. Keyed by URL so a new picture gets a fresh try.
   const [failed, setFailed] = useState<string | null>(null);

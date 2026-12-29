@@ -14,8 +14,9 @@ import {
   PopoverContent,
   Tag,
 } from '@carbon/react';
-import { Switcher } from '@carbon/icons-react';
+import { Checkmark, ChevronDown } from '@carbon/icons-react';
 import type { DemoPersonaKey, Me, Role } from './api';
+import { Avatar } from './Avatar';
 
 interface DemoUserOption {
   key: DemoPersonaKey;
@@ -49,7 +50,7 @@ export function DemoBanner({ me, switching, error, onSwitch, onDismissError }: D
     <div className="demo-banner-wrap">
       <div className="demo-banner" role="status">
         <div className="demo-banner-copy">
-          <Tag size="sm" type="purple">
+          <Tag className="demo-banner-tag" size="sm" type="purple">
             Demo
           </Tag>
           <span>Demo mode — sample household data (resets daily)</span>
@@ -62,20 +63,25 @@ export function DemoBanner({ me, switching, error, onSwitch, onDismissError }: D
             open={open}
             onRequestClose={() => setOpen(false)}
             align="bottom-end"
+            border
             dropShadow
           >
             <Button
-              kind="tertiary"
+              className={
+                open ? 'demo-switcher-trigger demo-switcher-trigger-open' : 'demo-switcher-trigger'
+              }
+              kind="ghost"
               size="sm"
-              renderIcon={Switcher}
+              renderIcon={ChevronDown}
+              aria-haspopup="true"
               aria-expanded={open}
               onClick={() => setOpen((o) => !o)}
             >
               Switch demo user
             </Button>
             <PopoverContent className="demo-switcher-panel">
-              <p className="demo-switcher-heading">Switch demo user</p>
-              <ul className="profile-menu-list">
+              <p className="demo-switcher-heading">Demo accounts</p>
+              <ul className="demo-switcher-list">
                 {DEMO_USERS.map((user) => {
                   const isCurrent = user.key === activeKey;
                   const roleLabel = user.role === 'parent' ? 'Parent' : 'Kid';
@@ -83,20 +89,33 @@ export function DemoBanner({ me, switching, error, onSwitch, onDismissError }: D
                     <li key={user.key}>
                       <button
                         type="button"
-                        className="profile-menu-item demo-switcher-item"
+                        className={
+                          isCurrent
+                            ? 'demo-switcher-item demo-switcher-item-current'
+                            : 'demo-switcher-item'
+                        }
                         disabled={isCurrent}
+                        aria-current={isCurrent ? 'true' : undefined}
                         onClick={() => {
                           setOpen(false);
                           onSwitch(user.key);
                         }}
                       >
-                        <span>
-                          {user.displayName} ({roleLabel})
+                        <Avatar
+                          person={{
+                            id: isCurrent ? me.id : 0,
+                            displayName: user.displayName,
+                            avatarVersion: isCurrent ? me.avatarVersion : null,
+                          }}
+                          own={isCurrent}
+                          size="sm"
+                        />
+                        <span className="demo-switcher-identity">
+                          <span className="demo-switcher-name">{user.displayName}</span>
+                          <span className="demo-switcher-role">{roleLabel}</span>
                         </span>
                         {isCurrent && (
-                          <Tag size="sm" type="gray">
-                            Current
-                          </Tag>
+                          <Checkmark size={16} aria-hidden="true" className="demo-switcher-check" />
                         )}
                       </button>
                     </li>

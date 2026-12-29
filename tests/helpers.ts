@@ -63,6 +63,7 @@ export async function resetAuthTables(): Promise<void> {
     env.DB.prepare('DELETE FROM sessions'),
     env.DB.prepare('DELETE FROM login_challenges'),
     env.DB.prepare('DELETE FROM auth_verify_limits'),
+    env.DB.prepare('DELETE FROM kid_profiles'),
     env.DB.prepare('DELETE FROM user_avatars'),
     env.DB.prepare('DELETE FROM users'),
   ]);

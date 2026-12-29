@@ -51,12 +51,20 @@ import {
 const MAX_TIERS_PER_CREATE = 10;
 const MAX_CHALLENGE_CHORES = 50;
 const MAX_SEASON_LABEL = 40;
+const MAX_PROFILE_TITLE = 60;
 
 function parseSeasonLabel(value: unknown): string | null {
   if (value === undefined || value === null) return '';
   if (typeof value !== 'string') return null;
   const trimmed = value.trim();
   return trimmed.length <= MAX_SEASON_LABEL ? trimmed : null;
+}
+
+function parseProfileTitle(value: unknown): string | null {
+  if (value === undefined || value === null) return '';
+  if (typeof value !== 'string') return null;
+  const trimmed = value.trim();
+  return trimmed.length <= MAX_PROFILE_TITLE ? trimmed : null;
 }
 
 function parseOptionalDate(value: unknown): string | null | undefined {
@@ -80,6 +88,7 @@ function parseOptionalIcon(value: unknown): string | null | undefined {
 
 interface ParsedTier {
   title: string;
+  profileTitle: string;
   description: string;
   threshold: number;
   bonusCents: number;
@@ -92,6 +101,8 @@ function parseTier(raw: unknown, fallbackIcon: string | null): ParsedTier | null
   if (typeof obj.title !== 'string') return null;
   const title = obj.title.trim();
   if (title.length < 1 || title.length > MAX_TITLE) return null;
+  const profileTitle = parseProfileTitle(obj.profileTitle);
+  if (profileTitle === null) return null;
   const rawDesc = obj.description;
   if (rawDesc !== undefined && rawDesc !== null && typeof rawDesc !== 'string') return null;
   const description = typeof rawDesc === 'string' ? rawDesc.trim() : '';
@@ -101,12 +112,14 @@ function parseTier(raw: unknown, fallbackIcon: string | null): ParsedTier | null
   if (!isIntBetween(bonusCents, 0, MAX_ACHIEVEMENT_BONUS_CENTS)) return null;
   const icon = 'icon' in obj ? parseOptionalIcon(obj.icon) : fallbackIcon;
   if (icon === undefined) return null;
-  return { title, description, threshold: obj.threshold, bonusCents, icon };
+  return { title, profileTitle, description, threshold: obj.threshold, bonusCents, icon };
 }
 
 interface ParsedChallengeInput {
   title: string;
+  profileTitle: string;
   description: string;
+  seasonLabel: string;
   startsOn: string;
   endsOn: string;
   targetCount: number;
@@ -121,10 +134,14 @@ function parseChallengeBody(raw: unknown): ParsedChallengeInput | null {
   if (typeof obj.title !== 'string') return null;
   const title = obj.title.trim();
   if (title.length < 1 || title.length > MAX_TITLE) return null;
+  const profileTitle = parseProfileTitle(obj.profileTitle);
+  if (profileTitle === null) return null;
   const rawDesc = obj.description;
   if (rawDesc !== undefined && rawDesc !== null && typeof rawDesc !== 'string') return null;
   const description = typeof rawDesc === 'string' ? rawDesc.trim() : '';
   if (description.length > MAX_DESCRIPTION) return null;
+  const seasonLabel = parseSeasonLabel(obj.seasonLabel);
+  if (seasonLabel === null) return null;
   if (!isLocalDate(obj.startsOn) || !isLocalDate(obj.endsOn)) return null;
   if (obj.endsOn < obj.startsOn) return null;
   if (!isIntBetween(obj.targetCount, 1, MAX_CHALLENGE_TARGET)) return null;
@@ -139,7 +156,9 @@ function parseChallengeBody(raw: unknown): ParsedChallengeInput | null {
   }
   return {
     title,
+    profileTitle,
     description,
+    seasonLabel,
     startsOn: obj.startsOn,
     endsOn: obj.endsOn,
     targetCount: obj.targetCount,
@@ -161,8 +180,8 @@ export function createAdminAchievementRoutes(): Hono<AppContext> {
   });
 
   // Creates either a single badge or a multi-tier ladder (`tiers: [...]`) for one chore template.
-  // startsOn defaults to today (or a future date to queue an upcoming season; past dates rejected
-  // so new badges never count historical completions). endsOn is optional for seasonal badges.
+  // startsOn defaults to today, may be set to a future date to queue an upcoming season, or may be
+  // backdated to align a mid-season badge ladder with the rest of the season. endsOn is optional.
   routes.post('/chore-badges', async (c) => {
     const body = asObject(await c.req.json().catch(() => null));
     if (!body) return c.json({ error: 'invalid_input' }, 400);
@@ -182,7 +201,6 @@ export function createAdminAchievementRoutes(): Hono<AppContext> {
     const rawStartsOn = parseOptionalDate(body.startsOn);
     if (rawStartsOn === undefined) return c.json({ error: 'invalid_input' }, 400);
     const startsOn = rawStartsOn ?? today;
-    if (startsOn < today) return c.json({ error: 'invalid_input' }, 400);
 
     const endsOn = parseOptionalDate(body.endsOn);
     if (endsOn === undefined) return c.json({ error: 'invalid_input' }, 400);
@@ -221,6 +239,7 @@ export function createAdminAchievementRoutes(): Hono<AppContext> {
       tiers.map((t) => ({
         templateId,
         title: t.title,
+        profileTitle: t.profileTitle,
         description: t.description,
         seasonLabel,
         metric,
@@ -263,6 +282,7 @@ export function createAdminAchievementRoutes(): Hono<AppContext> {
     const parsed = parseTier(
       {
         title: 'title' in body ? body.title : current.title,
+        profileTitle: 'profileTitle' in body ? body.profileTitle : current.profileTitle,
         description: 'description' in body ? body.description : current.description,
         threshold: 'threshold' in body ? body.threshold : current.threshold,
         bonusCents: 'bonusCents' in body ? body.bonusCents : current.bonusCents,
@@ -281,6 +301,7 @@ export function createAdminAchievementRoutes(): Hono<AppContext> {
 
     await updateChoreBadge(c.env.DB, id, {
       title: parsed.title,
+      profileTitle: parsed.profileTitle,
       description: parsed.description,
       seasonLabel,
       metric,
@@ -333,7 +354,9 @@ export function createAdminAchievementRoutes(): Hono<AppContext> {
     if (!raw) return c.json({ error: 'invalid_input' }, 400);
     const parsed = parseChallengeBody({
       title: 'title' in raw ? raw.title : current.title,
+      profileTitle: 'profileTitle' in raw ? raw.profileTitle : current.profileTitle,
       description: 'description' in raw ? raw.description : current.description,
+      seasonLabel: 'seasonLabel' in raw ? raw.seasonLabel : current.seasonLabel,
       startsOn: 'startsOn' in raw ? raw.startsOn : current.startsOn,
       endsOn: 'endsOn' in raw ? raw.endsOn : current.endsOn,
       targetCount: 'targetCount' in raw ? raw.targetCount : current.targetCount,

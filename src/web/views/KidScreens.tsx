@@ -12,6 +12,7 @@
 // Run by: App.tsx, for the kid role and for a parent's "View as kid" preview.
 
 import { lazy, Suspense, useEffect, useState } from 'react';
+import { Trophy } from '@carbon/icons-react';
 import {
   Button,
   InlineLoading,
@@ -79,6 +80,10 @@ interface KidScreensProps {
   onAskAssistant?: (prompt: string) => void;
   /** Opens My progress straight to the Achievements Trophy Case (ADR 0036). */
   onOpenAchievements?: () => void;
+  /** Opens the kid's public badge showcase Profile page (ADR 0046). */
+  onOpenProfile?: () => void;
+  /** Equipped profile title for the active/previewed kid, shown as a clickable pill (ADR 0046). */
+  featuredTitle?: string | null;
 }
 
 /**
@@ -96,6 +101,8 @@ export function KidScreens({
   theme = 'g100',
   onAskAssistant,
   onOpenAchievements,
+  onOpenProfile,
+  featuredTitle = null,
 }: KidScreensProps) {
   // The kid's money in whole cents, or null until it loads or if it could not be read. It is read
   // again whenever the screen changes, so a parent's approval shows up without a reload.
@@ -194,8 +201,25 @@ export function KidScreens({
         {/* The balance with Send money (Home), Request bonus (Chores), or How money grows
             (Investments) beside it, in the preview too (ADR 0022, ADR 0034, ADR 0035). */}
         <div className="kid-balance-row">
-          {/* The kid's picture: their own, or the previewed kid's (read through the parent route). */}
-          {preview ? <Avatar person={preview} size="xl" /> : <Avatar person={me} own size="xl" />}
+          {/* The kid's picture: their own, or the previewed kid's. Tapping opens their profile (ADR 0046). */}
+          {onOpenProfile ? (
+            <button
+              type="button"
+              className="kid-avatar-button"
+              aria-label={preview ? `Open ${preview.displayName}'s profile` : 'Open my profile'}
+              onClick={onOpenProfile}
+            >
+              {preview ? (
+                <Avatar person={preview} size="xl" />
+              ) : (
+                <Avatar person={me} own size="xl" />
+              )}
+            </button>
+          ) : preview ? (
+            <Avatar person={preview} size="xl" />
+          ) : (
+            <Avatar person={me} own size="xl" />
+          )}
           <div className="kid-balance-group">
             <BigNumber
               className="kid-balance"
@@ -219,6 +243,18 @@ export function KidScreens({
                 )}
               </div>
             )}
+            {featuredTitle &&
+              (onOpenProfile ? (
+                <button type="button" className="kid-title-chip" onClick={onOpenProfile}>
+                  <Trophy size={14} aria-hidden="true" />
+                  <span>{featuredTitle}</span>
+                </button>
+              ) : (
+                <span className="kid-title-chip">
+                  <Trophy size={14} aria-hidden="true" />
+                  <span>{featuredTitle}</span>
+                </span>
+              ))}
           </div>
           {view === 'home' && (
             <Button kind="tertiary" size="lg" onClick={() => setSending(true)}>

@@ -25,6 +25,15 @@ const rules: { prefix: string; expect: Record<Who, Expect> }[] = [
     prefix: '/api/me',
     expect: { anonymous: 401, kidA: 'allowed', kidB: 'allowed', parent: 'allowed' },
   },
+  // Read-only household kid profiles (money-free, active kids only, ADR 0046).
+  {
+    prefix: '/api/profiles/',
+    expect: { anonymous: 401, kidA: 'allowed', kidB: 'allowed', parent: 'allowed' },
+  },
+  {
+    prefix: '/api/profiles',
+    expect: { anonymous: 401, kidA: 'allowed', kidB: 'allowed', parent: 'allowed' },
+  },
   // CI-only bearer-secret endpoint: no interactive caller (even a parent) may call it.
   {
     prefix: '/api/android/release-notify',

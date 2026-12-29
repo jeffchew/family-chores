@@ -5,7 +5,7 @@
 // - KidAchievementsTab: Trophy Case tab inside KidInsights (also opened from Profile Menu -> My achievements).
 // - ParentAchievementsTab: Habits & badges tab inside ParentInsights.
 import { useCallback, useEffect, useState } from 'react';
-import { CheckmarkFilled, Gift } from '@carbon/icons-react';
+import { CheckmarkFilled, Gift, Trophy, UserAvatar } from '@carbon/icons-react';
 import {
   Button,
   InlineLoading,
@@ -49,15 +49,18 @@ import {
 export function KidAchievementsTab({
   previewId,
   offline,
+  onOpenProfile,
 }: {
   previewId?: number;
   offline: boolean;
+  onOpenProfile?: () => void;
 }) {
   const [data, setData] = useState<KidAchievementsSummary | null>(null);
   const [loading, setLoading] = useState(!offline);
   const [error, setError] = useState<string | null>(null);
   const [busyKey, setBusyKey] = useState<string | null>(null);
   const [claimedMsg, setClaimedMsg] = useState<string | null>(null);
+  const [claimedSub, setClaimedSub] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     if (offline) return;
@@ -94,7 +97,12 @@ export function KidAchievementsTab({
   }
   if (!data) return null;
 
-  async function runClaim(key: string, label: string, fn: () => Promise<{ bonusCents: number }>) {
+  async function runClaim(
+    key: string,
+    label: string,
+    fn: () => Promise<{ bonusCents: number }>,
+    unlockedTitle?: string | null,
+  ) {
     setError(null);
     setBusyKey(key);
     try {
@@ -104,6 +112,9 @@ export function KidAchievementsTab({
         res.bonusCents > 0
           ? `Claimed ${label} (+${formatDollars(res.bonusCents)})!`
           : `Unlocked ${label}!`,
+      );
+      setClaimedSub(
+        unlockedTitle ? `Unlocked title: ${unlockedTitle} — equip it on your profile!` : null,
       );
       await load();
     } catch {
@@ -143,13 +154,23 @@ export function KidAchievementsTab({
           kind="success"
           lowContrast
           title={claimedMsg}
+          subtitle={claimedSub ?? undefined}
           onClose={() => {
             setClaimedMsg(null);
+            setClaimedSub(null);
             return false;
           }}
         />
       )}
       {error && <InlineNotification kind="error" lowContrast hideCloseButton title={error} />}
+
+      {onOpenProfile && (
+        <div className="achievements-profile-bar">
+          <Button kind="tertiary" size="sm" renderIcon={UserAvatar} onClick={onOpenProfile}>
+            View badge showcase profile
+          </Button>
+        </div>
+      )}
 
       <div className="insights-kpi-grid">
         <Tile className="insights-kpi-tile">
@@ -318,7 +339,12 @@ export function KidAchievementsTab({
                     size="sm"
                     disabled={busyKey !== null}
                     onClick={() =>
-                      void runClaim(key, b.title, () => claimChoreBadge(b.id, previewId))
+                      void runClaim(
+                        key,
+                        b.title,
+                        () => claimChoreBadge(b.id, previewId),
+                        b.profileTitle ?? b.title,
+                      )
                     }
                   >
                     {busyKey === key
@@ -354,7 +380,12 @@ export function KidAchievementsTab({
                     size="sm"
                     disabled={busyKey !== null}
                     onClick={() =>
-                      void runClaim(key, ch.title, () => claimCountdownChallenge(ch.id, previewId))
+                      void runClaim(
+                        key,
+                        ch.title,
+                        () => claimCountdownChallenge(ch.id, previewId),
+                        ch.profileTitle ?? null,
+                      )
                     }
                   >
                     {busyKey === key
@@ -415,6 +446,16 @@ export function KidAchievementsTab({
                     <div>
                       <h3 className="countdown-title">{ch.title}</h3>
                       {ch.description && <p className="countdown-desc">{ch.description}</p>}
+                      {ch.profileTitle && (
+                        <p className="badge-unlock-title">
+                          <Trophy size={14} aria-hidden="true" />
+                          <span>
+                            {ch.status === 'claimed'
+                              ? `Unlocked title: ${ch.profileTitle}`
+                              : `Unlocks title: ${ch.profileTitle}`}
+                          </span>
+                        </p>
+                      )}
                     </div>
                     <div className="countdown-tags">
                       {ch.status === 'claimed' ? (
@@ -499,6 +540,14 @@ export function KidAchievementsTab({
                         </Tag>
                       )}
                     </div>
+                    <p className="badge-unlock-title">
+                      <Trophy size={14} aria-hidden="true" />
+                      <span>
+                        {b.status === 'claimed'
+                          ? `Unlocked title: ${b.profileTitle ?? b.title}`
+                          : `Unlocks title: ${b.profileTitle ?? b.title}`}
+                      </span>
+                    </p>
                   </div>
                   <ProgressBar
                     label={badgeGoalText(b.metric, b.threshold)}
