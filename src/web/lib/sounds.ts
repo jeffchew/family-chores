@@ -15,7 +15,7 @@ import {
   RANDOM_SOUND,
   type BuiltinSoundKey,
   type SoundChoice,
-} from './soundCatalog';
+} from '../../shared/soundCatalog';
 
 export { buildSoundChoices, normalizeSoundKey, RANDOM_SOUND };
 export type { BuiltinSoundKey, SoundChoice };

@@ -1,0 +1,846 @@
+// Weekly/monthly habits, achievement badges, countdown challenges, Home nudge & batch bar. Permanent.
+@use '@carbon/styles/scss/spacing' as *;
+@use '@carbon/styles/scss/breakpoint' as *;
+@use '@carbon/styles/scss/type' as *;
+
+// --- Weekly habit goals, per-chore achievement badges, and countdown challenges (ADR 0036) ---
+
+.habit-goal-box {
+  padding: $spacing-04;
+  border: 1px solid var(--cds-border-subtle-01);
+  background: var(--cds-layer-02);
+}
+
+.habit-goal-fields {
+  margin-block-start: $spacing-04;
+}
+
+.sub-switcher-row {
+  margin-block-end: $spacing-05;
+  max-inline-size: 28rem;
+}
+
+.badge-tier-editor {
+  padding: $spacing-04;
+  border: 1px solid var(--cds-border-subtle-01);
+  background: var(--cds-layer-02);
+}
+
+.badge-tier-editor-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-block-end: $spacing-03;
+}
+
+.badge-tier-label-row {
+  display: flex;
+  align-items: center;
+  gap: $spacing-03;
+}
+
+.badge-tier-label {
+  @include type-style('heading-compact-01');
+}
+
+.badge-art-frame {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  transition:
+    filter 180ms ease,
+    opacity 180ms ease,
+    transform 180ms ease;
+}
+
+.badge-art-sm {
+  inline-size: $spacing-09;
+  block-size: $spacing-09;
+}
+
+.badge-art-md {
+  inline-size: $spacing-10;
+  block-size: $spacing-10;
+}
+
+.badge-art-lg {
+  inline-size: $spacing-12;
+  block-size: $spacing-12;
+}
+
+.badge-art-showcase {
+  inline-size: 100%;
+  max-inline-size: 11rem;
+  aspect-ratio: 1;
+}
+
+.badge-art-img {
+  display: block;
+  inline-size: 100%;
+  block-size: 100%;
+  object-fit: contain;
+}
+
+.badge-art-locked {
+  filter: grayscale(0.8) contrast(0.92);
+  opacity: 0.65;
+}
+
+.badge-art-claimable {
+  filter: drop-shadow(0 0 $spacing-02 var(--cds-support-success));
+}
+
+.badge-art-earned {
+  filter: none;
+  opacity: 1;
+}
+
+.badge-art-picker-groups {
+  display: flex;
+  flex-direction: column;
+  gap: $spacing-04;
+  margin-block-start: $spacing-02;
+}
+
+.badge-art-picker-group {
+  display: flex;
+  flex-direction: column;
+  gap: $spacing-02;
+}
+
+.badge-art-picker-heading {
+  @include type-style('label-01');
+
+  color: var(--cds-text-secondary);
+}
+
+.badge-art-picker-grid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: $spacing-02;
+}
+
+.badge-art-picker-btn {
+  padding: $spacing-02;
+}
+
+.badge-art-picker-thumb {
+  display: block;
+  inline-size: $spacing-07;
+  block-size: $spacing-07;
+  object-fit: contain;
+}
+
+.badge-group-block {
+  display: flex;
+  flex-direction: column;
+  gap: $spacing-04;
+  margin-block-start: $spacing-03;
+}
+
+.badge-group-title {
+  @include type-style('heading-02');
+
+  margin: 0;
+  color: var(--cds-text-primary);
+}
+
+.empty-callout {
+  display: flex;
+  align-items: flex-start;
+  gap: $spacing-04;
+  padding: $spacing-05;
+  background: var(--cds-layer-01);
+  color: var(--cds-text-secondary);
+
+  svg {
+    flex-shrink: 0;
+  }
+}
+
+.card-desc {
+  @include type-style('body-compact-01');
+
+  margin: 0 0 $spacing-03;
+  color: var(--cds-text-secondary);
+}
+
+.home-engagement-stack {
+  display: flex;
+  flex-direction: column;
+  gap: $spacing-05;
+  margin-block-end: $spacing-06;
+}
+
+// Weekly goal card on kid Home (ADR 0041 section 5a).
+.goal-nudge-tile {
+  display: flex;
+  flex-direction: column;
+  gap: $spacing-04;
+  margin-block-end: $spacing-05;
+  border-inline-start: $spacing-02 solid var(--cds-interactive);
+}
+
+.goal-nudge-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: $spacing-03;
+}
+
+.goal-nudge-title {
+  @include type-style('heading-02');
+
+  display: flex;
+  align-items: center;
+  gap: $spacing-03;
+  margin: 0;
+}
+
+.goal-nudge-text {
+  @include type-style('body-02');
+
+  margin: 0;
+}
+
+.goal-nudge-extra {
+  @include type-style('body-compact-01');
+
+  margin: 0;
+  color: var(--cds-text-secondary);
+}
+
+.goal-nudge-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: $spacing-03;
+}
+
+.claim-ready-tile {
+  border-inline-start: $spacing-02 solid var(--cds-support-success);
+}
+
+.claim-ready-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: $spacing-03;
+  margin-block-end: $spacing-04;
+}
+
+.claim-ready-title-row {
+  display: flex;
+  align-items: center;
+  gap: $spacing-03;
+
+  h2 {
+    @include type-style('heading-02');
+
+    margin: 0;
+  }
+}
+
+.claim-ready-list {
+  display: flex;
+  flex-direction: column;
+  gap: $spacing-03;
+}
+
+.claim-ready-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: $spacing-04;
+  padding: $spacing-03 $spacing-04;
+  background: var(--cds-layer-02);
+}
+
+.claim-ready-info {
+  display: flex;
+  align-items: center;
+  gap: $spacing-03;
+}
+
+.claim-ready-name {
+  @include type-style('heading-compact-01');
+}
+
+.claim-ready-sub {
+  @include type-style('label-01');
+
+  color: var(--cds-text-secondary);
+}
+
+.countdown-challenge-tile {
+  display: flex;
+  flex-direction: column;
+  gap: $spacing-04;
+  border: 1px solid var(--cds-border-subtle-01);
+  border-inline-start: $spacing-02 solid var(--cds-interactive);
+  background: var(--cds-layer-01);
+}
+
+.countdown-challenge-split {
+  display: flex;
+  flex-direction: column;
+  padding: 0;
+  gap: 0;
+
+  .badge-showcase-media {
+    border-inline-end: 0;
+    border-block-end: 1px solid var(--cds-border-subtle-01);
+  }
+}
+
+.countdown-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: $spacing-03;
+}
+
+.countdown-title-group {
+  display: flex;
+  align-items: flex-start;
+  gap: $spacing-03;
+}
+
+.countdown-title {
+  @include type-style('heading-02');
+
+  margin: 0;
+}
+
+.countdown-desc {
+  @include type-style('body-compact-01');
+
+  margin: $spacing-01 0 0;
+  color: var(--cds-text-secondary);
+}
+
+.countdown-tags {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: $spacing-02;
+}
+
+.habits-strip-block {
+  display: flex;
+  flex-direction: column;
+  gap: $spacing-03;
+}
+
+.habits-strip-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: $spacing-03;
+}
+
+.habits-strip-title {
+  @include type-style('heading-02');
+
+  display: flex;
+  align-items: center;
+  gap: $spacing-02;
+  margin: 0;
+}
+
+.habits-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 21rem), 1fr));
+  gap: $spacing-04;
+}
+
+.streak-card {
+  display: grid;
+  grid-template-columns: 6.5rem 1fr;
+  align-items: stretch;
+  padding: 0;
+  border: 1px solid var(--cds-border-subtle-01);
+  background: var(--cds-layer-01);
+  overflow: hidden;
+
+  @include breakpoint-down('sm') {
+    grid-template-columns: 5.5rem 1fr;
+  }
+}
+
+.streak-card-hit {
+  border-inline-start: $spacing-02 solid var(--cds-support-success);
+}
+
+.streak-card-stage-3 {
+  border-inline-start: $spacing-02 solid var(--cds-interactive);
+}
+
+.streak-card-media {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: $spacing-02;
+  padding: $spacing-04 $spacing-03;
+  border-inline-end: 1px solid var(--cds-border-subtle-01);
+  background: var(--cds-layer-02);
+}
+
+.streak-ring-wrap {
+  position: relative;
+  display: grid;
+  place-items: center;
+  inline-size: 4.75rem;
+  block-size: 4.75rem;
+
+  @include breakpoint-down('sm') {
+    inline-size: 4.25rem;
+    block-size: 4.25rem;
+  }
+}
+
+.streak-ring-svg {
+  position: absolute;
+  inset: 0;
+  inline-size: 100%;
+  block-size: 100%;
+  transform: rotate(-90deg);
+}
+
+.streak-ring-track {
+  fill: none;
+  stroke: var(--cds-border-subtle-01);
+  stroke-width: 5;
+}
+
+.streak-ring-fill {
+  fill: none;
+  stroke-width: 5.5;
+  stroke-linecap: round;
+  transition: stroke-dashoffset 280ms ease;
+}
+
+.streak-ring-fill-stage-0 {
+  stroke: var(--cds-border-strong-01);
+}
+
+.streak-ring-fill-stage-1 {
+  stroke: var(--cds-support-warning);
+}
+
+.streak-ring-fill-stage-2 {
+  stroke: var(--cds-support-success);
+}
+
+.streak-ring-fill-stage-3 {
+  stroke: var(--cds-interactive);
+}
+
+.streak-emblem-img {
+  position: relative;
+  display: block;
+  inline-size: 76%;
+  block-size: 76%;
+  object-fit: contain;
+}
+
+.streak-card-stage-2 .streak-emblem-img {
+  filter: drop-shadow(
+    0 0 $spacing-02 color-mix(in srgb, var(--cds-support-success) 55%, transparent)
+  );
+}
+
+.streak-card-stage-3 .streak-emblem-img {
+  filter: drop-shadow(0 0 $spacing-02 color-mix(in srgb, var(--cds-interactive) 65%, transparent));
+}
+
+.streak-week-pill {
+  @include type-style('label-01');
+
+  display: inline-flex;
+  align-items: center;
+  gap: $spacing-01;
+  padding: $spacing-01 $spacing-02;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--cds-support-warning) 18%, var(--cds-layer-01));
+  color: var(--cds-text-primary);
+  font-weight: font-weight('semibold');
+  white-space: nowrap;
+}
+
+.streak-card-stage-3 .streak-week-pill {
+  background: color-mix(in srgb, var(--cds-interactive) 22%, var(--cds-layer-01));
+}
+
+.streak-card-body {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: $spacing-03;
+  padding: $spacing-04;
+  min-inline-size: 0;
+
+  @include breakpoint-down('sm') {
+    padding: $spacing-03;
+  }
+}
+
+.streak-card-top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: $spacing-02;
+}
+
+.streak-card-name {
+  @include type-style('heading-compact-01');
+
+  display: flex;
+  align-items: center;
+  gap: $spacing-02;
+  min-inline-size: 0;
+}
+
+.streak-card-status {
+  @include type-style('label-01');
+
+  margin: 0;
+  color: var(--cds-text-secondary);
+}
+
+.habit-week-dots {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: $spacing-01;
+  max-inline-size: 16rem;
+}
+
+.habit-month-dots {
+  display: flex;
+  flex-wrap: nowrap;
+  gap: $spacing-03;
+  max-inline-size: 16rem;
+}
+
+.streak-day-slot {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: $spacing-01;
+}
+
+.streak-day-circle {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  inline-size: $spacing-06;
+  block-size: $spacing-06;
+  border-radius: 50%;
+  border: 1px solid var(--cds-border-subtle-01);
+  background: var(--cds-layer-02);
+  color: var(--cds-text-secondary);
+}
+
+.streak-day-circle-done {
+  border-color: var(--cds-support-success);
+  background: var(--cds-support-success);
+  color: var(--cds-text-on-color);
+}
+
+.streak-day-circle-today {
+  border: 2px solid var(--cds-interactive);
+  background: color-mix(in srgb, var(--cds-interactive) 14%, var(--cds-layer-02));
+}
+
+.streak-today-pip {
+  inline-size: $spacing-02;
+  block-size: $spacing-02;
+  border-radius: 50%;
+  background: var(--cds-interactive);
+}
+
+.streak-day-letter {
+  @include type-style('label-01');
+
+  color: var(--cds-text-secondary);
+  line-height: 1;
+}
+
+.streak-day-letter-active {
+  color: var(--cds-text-primary);
+  font-weight: font-weight('semibold');
+}
+
+.streak-card-footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: $spacing-02;
+}
+
+.streak-prize-pill {
+  @include type-style('label-01');
+
+  display: inline-flex;
+  align-items: center;
+  gap: $spacing-02;
+  padding: $spacing-01 $spacing-03;
+  border: 1px solid color-mix(in srgb, var(--cds-support-warning) 45%, var(--cds-border-subtle-01));
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--cds-support-warning) 14%, var(--cds-layer-02));
+  color: var(--cds-text-primary);
+  font-weight: font-weight('semibold');
+}
+
+.streak-prize-pill-unlocked {
+  border-color: var(--cds-support-success);
+  background: color-mix(in srgb, var(--cds-support-success) 18%, var(--cds-layer-02));
+  color: var(--cds-text-primary);
+}
+
+.streak-best-meta {
+  @include type-style('label-01');
+
+  color: var(--cds-text-secondary);
+}
+
+.streak-card-compact {
+  grid-template-columns: 5.5rem 1fr;
+  background: var(--cds-layer-02);
+
+  .streak-card-media {
+    background: var(--cds-layer-03);
+  }
+
+  .streak-ring-wrap {
+    inline-size: 4rem;
+    block-size: 4rem;
+  }
+
+  .streak-card-body {
+    padding: $spacing-03;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .streak-ring-fill {
+    transition: none;
+  }
+}
+
+.achievements-tab {
+  padding-block-start: $spacing-04;
+}
+
+.badge-trophy-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 24rem), 1fr));
+  gap: $spacing-05;
+  margin-block-start: $spacing-03;
+}
+
+.badge-trophy-card,
+.badge-admin-card {
+  display: grid;
+  grid-template-columns: minmax(8rem, 48%) 1fr;
+  align-items: stretch;
+  padding: 0;
+  border: 1px solid var(--cds-border-subtle-01);
+  background: var(--cds-layer-01);
+
+  @include breakpoint-down('md') {
+    grid-template-columns: minmax(7.5rem, 45%) 1fr;
+  }
+}
+
+.badge-admin-card-stacked {
+  display: flex;
+  flex-direction: column;
+
+  .badge-showcase-media {
+    border-inline-end: 0;
+    border-block-end: 1px solid var(--cds-border-subtle-01);
+  }
+}
+
+.badge-showcase-media {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: $spacing-05;
+  border-inline-end: 1px solid var(--cds-border-subtle-01);
+  background: var(--cds-layer-02);
+
+  @include breakpoint-down('md') {
+    padding: $spacing-04;
+  }
+}
+
+.badge-showcase-body {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: $spacing-04;
+  padding: $spacing-05;
+  min-inline-size: 0;
+
+  @include breakpoint-down('md') {
+    padding: $spacing-04;
+  }
+}
+
+.badge-admin-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: $spacing-02;
+}
+
+.badge-trophy-card-earned {
+  border-inline-start: $spacing-02 solid var(--cds-support-success);
+}
+
+.badge-trophy-heading {
+  display: flex;
+  flex-direction: column;
+  gap: $spacing-02;
+  min-inline-size: 0;
+}
+
+.badge-trophy-name {
+  @include type-style('heading-02');
+
+  margin: 0;
+}
+
+.parent-kid-achievements-card {
+  display: flex;
+  flex-direction: column;
+  gap: $spacing-05;
+}
+
+.parent-kid-ach-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: $spacing-04;
+}
+
+.parent-kid-ach-who {
+  display: flex;
+  align-items: center;
+  gap: $spacing-04;
+}
+
+.parent-kid-ach-name {
+  @include type-style('heading-03');
+
+  margin: 0;
+}
+
+.parent-ach-subsection {
+  display: flex;
+  flex-direction: column;
+  gap: $spacing-03;
+}
+
+.parent-ach-subhead {
+  @include type-style('heading-compact-01');
+
+  margin: 0;
+  color: var(--cds-text-secondary);
+}
+
+.parent-habit-mini {
+  display: flex;
+  flex-direction: column;
+  gap: $spacing-02;
+  padding: $spacing-04;
+  background: var(--cds-layer-02);
+}
+
+// High-amount confirmation guard on Kid Bonus Requests (#29).
+.bonus-large-guard {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: $spacing-03;
+}
+
+// Auto-save action button spacing inside the Savings tile (#28).
+.savings-autosave-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: $spacing-03;
+  margin-block-start: $spacing-03;
+}
+
+// Parent Home batch review bar and multi-select checkbox alignment (#27).
+.review-batch-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: $spacing-03;
+  margin-block-end: $spacing-04;
+}
+
+.review-batch-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: $spacing-03;
+}
+
+.home-card-header-row {
+  display: flex;
+  align-items: flex-start;
+  gap: $spacing-03;
+}
+
+.home-card-select {
+  flex: none;
+  padding-block-start: $spacing-01;
+}
+
+// Tiered chore sizes and require-note toggle inside ChorePanel (#31).
+.chore-tier-presets {
+  display: flex;
+  flex-wrap: wrap;
+  gap: $spacing-02;
+}
+
+.chore-tier-row {
+  display: flex;
+  align-items: flex-end;
+  gap: $spacing-03;
+}
+
+.chore-tier-label {
+  flex: 1 1 0;
+  min-inline-size: 0;
+}
+
+.chore-tier-value {
+  flex: 0 1 7rem;
+  min-inline-size: 0;
+}
+
+.chore-tier-remove {
+  flex: none;
+}
+
+.chore-toggle-hint {
+  @include type-style('helper-text-01');
+
+  margin-block: $spacing-02 0;
+  color: var(--cds-text-secondary);
+}

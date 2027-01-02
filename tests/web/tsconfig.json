@@ -18,5 +18,5 @@
     "types": []
   },
   // Imported source files are type-checked through the tests' own imports.
-  "include": ["./**/*.ts", "../raw.d.ts"]
+  "include": ["./**/*.ts"]
 }

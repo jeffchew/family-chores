@@ -1,5 +1,5 @@
-// Tests for the shared request validators and handlers in src/worker/routes/savingsInput.ts,
-// investmentInput.ts and achievementInput.ts. Permanent.
+// Tests for the shared request validators and handlers in src/worker/routes/savings.ts,
+// investments.ts and achievements.ts. Permanent.
 //
 // Why: the kid routes (/api/me/...) and the parent "View as kid" routes (/api/admin/kids/:id/...)
 // share these files (ADR 0022), so one mistake changes both. The validators decide what the Worker
@@ -26,14 +26,14 @@ import {
   handleClaimHabitWeek,
   parseClaimHabitMonthBody,
   parseClaimHabitWeekBody,
-} from '../../../src/worker/routes/validation/achievementInput';
+} from '../../../src/worker/routes/achievements';
 import {
   handleBuyInvestment,
   handleCancelInvestment,
   handleRedeemInvestment,
   parseBuyInvestmentBody,
   parseRedeemInvestmentBody,
-} from '../../../src/worker/routes/validation/investmentInput';
+} from '../../../src/worker/routes/investments';
 import {
   handleDepositToSavings,
   handleRedeemSavingsInterest,
@@ -41,7 +41,7 @@ import {
   handleWithdrawFromSavings,
   parseAutoSaveBody,
   parseSavingsTransferBody,
-} from '../../../src/worker/routes/validation/savingsInput';
+} from '../../../src/worker/routes/savings';
 import {
   MAX_AUTO_SAVE_KEEP_CENTS,
   SAVINGS_MAX_TRANSFER_CENTS,

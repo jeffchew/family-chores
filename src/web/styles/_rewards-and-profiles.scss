@@ -1,0 +1,478 @@
+// Reward photos, one-time rewards, and Household Kid Profiles & badge showcase. Permanent.
+@use '@carbon/styles/scss/spacing' as *;
+@use '@carbon/styles/scss/breakpoint' as *;
+@use '@carbon/styles/scss/type' as *;
+
+// --- Reward photos and one-time rewards (ADR 0044) ---
+
+// Rounded-square thumbnail for reward photos in cards, goals, and history lists.
+.reward-media {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  border: 1px solid var(--cds-border-subtle-01);
+  border-radius: $spacing-02;
+  background: var(--cds-layer-01);
+}
+
+.reward-media-size-sm {
+  inline-size: $spacing-07;
+  block-size: $spacing-07;
+}
+
+.reward-media-size-md {
+  inline-size: $spacing-08;
+  block-size: $spacing-08;
+}
+
+.reward-media-size-lg {
+  inline-size: $spacing-10;
+  block-size: $spacing-10;
+}
+
+.reward-media-size-xl {
+  inline-size: $spacing-12;
+  block-size: $spacing-12;
+}
+
+.reward-media-img {
+  inline-size: 100%;
+  block-size: 100%;
+  object-fit: cover;
+}
+
+// Side-by-side layout for reward cards with an attached photo (Shop & Rewards). Places a larger
+// square photo in the left column so the title, subtitle, tags, and helper text align on one edge.
+.reward-card-media-layout {
+  display: flex;
+  flex: 1;
+  align-items: flex-start;
+  gap: $spacing-05;
+  padding-inline-start: $spacing-05;
+}
+
+.reward-card-photo-col {
+  flex: none;
+  padding-block: $spacing-05;
+}
+
+.reward-card-content-col {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-inline-size: 0;
+
+  > .cds--card__header {
+    padding-inline-start: 0;
+  }
+
+  > .cds--card__header > .cds--card__title {
+    margin-block-end: $spacing-03;
+  }
+
+  > .cds--card__body {
+    flex: 1;
+    padding-block-start: 0;
+    padding-inline-start: 0;
+  }
+}
+
+// Photo upload / drag-and-drop / clipboard paste dropzone in RewardPanel.
+.reward-photo-box {
+  padding: $spacing-04;
+  border: 1px dashed var(--cds-border-strong-01);
+  border-radius: $spacing-02;
+  background: var(--cds-layer-02);
+  transition:
+    border-color 120ms ease,
+    background 120ms ease;
+
+  &--dragging {
+    border-color: var(--cds-interactive);
+    background: var(--cds-highlight);
+  }
+}
+
+.reward-photo-current {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: $spacing-04;
+}
+
+.reward-photo-empty {
+  display: flex;
+  flex-direction: column;
+  gap: $spacing-03;
+}
+
+.reward-photo-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: $spacing-03;
+}
+
+.reward-photo-error {
+  margin-block-end: $spacing-03;
+}
+
+// Crop vs Fit-whole-image switcher and preview inside RewardImageCropModal.
+.reward-crop-switcher {
+  margin-block-end: $spacing-05;
+}
+
+.reward-fit-preview {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  block-size: 18rem;
+  padding: $spacing-04;
+  border: 1px solid var(--cds-border-subtle-01);
+  background: var(--cds-layer-01);
+}
+
+.reward-fit-img {
+  max-inline-size: 100%;
+  max-block-size: 100%;
+  object-fit: contain;
+}
+
+// Goal reward picker row lead (thumbnail + title + optional one-time tag).
+.goal-reward-lead {
+  display: flex;
+  flex: 1 1 auto;
+  align-items: center;
+  gap: $spacing-03;
+  min-inline-size: 0;
+}
+
+// GoalPane header row pairing reward photo with the goal title.
+.goal-ring-head {
+  display: flex;
+  align-items: center;
+  gap: $spacing-03;
+  min-inline-size: 0;
+}
+
+// KidHomeGoalCard header tags and media-beside-copy row.
+.goal-nudge-tags {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: $spacing-02;
+}
+
+.goal-nudge-body-row {
+  display: flex;
+  align-items: flex-start;
+  gap: $spacing-04;
+}
+
+.goal-nudge-body-copy {
+  flex: 1;
+  min-inline-size: 0;
+}
+
+// Clickable kid avatar button beside the balance on KidScreens (ADR 0046).
+.kid-avatar-button {
+  display: inline-flex;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  cursor: pointer;
+
+  &:focus-visible {
+    outline: 2px solid var(--cds-focus);
+    outline-offset: $spacing-01;
+  }
+}
+
+// Clickable equipped profile title pill shown in KidScreens and ParentHome (ADR 0046).
+.kid-title-chip {
+  @include type-style('label-01');
+
+  display: inline-flex;
+  align-items: center;
+  gap: $spacing-02;
+  margin-block-start: $spacing-02;
+  padding: $spacing-01 $spacing-03;
+  border: 1px solid var(--cds-border-subtle-01);
+  border-radius: $spacing-05;
+  background: var(--cds-layer-02);
+  color: var(--cds-text-primary);
+
+  &:is(button) {
+    cursor: pointer;
+
+    &:hover {
+      background: var(--cds-layer-hover-02);
+    }
+
+    &:focus-visible {
+      outline: 2px solid var(--cds-focus);
+      outline-offset: $spacing-01;
+    }
+  }
+}
+
+.profile-menu-title {
+  @include type-style('body-short-01');
+
+  display: inline-flex;
+  align-items: center;
+  gap: $spacing-02;
+  color: var(--cds-text-secondary);
+}
+
+// Preview line on countdown challenge and chore badge cards showing what profile title unlocks.
+.badge-unlock-title {
+  @include type-style('label-01');
+
+  display: inline-flex;
+  align-items: center;
+  gap: $spacing-02;
+  margin: $spacing-02 0 0;
+  color: var(--cds-text-secondary);
+}
+
+.achievements-profile-bar {
+  display: flex;
+  justify-content: flex-end;
+}
+
+// Household Kid Profile and seasonal badge showcase (ADR 0046).
+.profile-page {
+  display: flex;
+  flex-direction: column;
+  gap: $spacing-05;
+}
+
+.profile-top-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: $spacing-04;
+}
+
+.profile-switcher {
+  display: flex;
+  flex-wrap: wrap;
+  gap: $spacing-03;
+}
+
+.profile-switcher-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: $spacing-03;
+  padding: $spacing-02 $spacing-04 $spacing-02 $spacing-02;
+  border: 1px solid var(--cds-border-subtle-01);
+  border-radius: $spacing-07;
+  background: var(--cds-layer-01);
+  color: var(--cds-text-primary);
+  cursor: pointer;
+  font: inherit;
+
+  &:hover {
+    background: var(--cds-layer-hover-01);
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--cds-focus);
+    outline-offset: $spacing-01;
+  }
+}
+
+.profile-switcher-pill-active {
+  border-color: var(--cds-border-interactive);
+  background: var(--cds-layer-selected-01);
+}
+
+.profile-switcher-name {
+  @include type-style('heading-compact-01');
+}
+
+.profile-switcher-count {
+  @include type-style('label-01');
+
+  padding: $spacing-01 $spacing-03;
+  border-radius: $spacing-05;
+  background: var(--cds-layer-02);
+  color: var(--cds-text-secondary);
+}
+
+.profile-hero-inner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: $spacing-05;
+}
+
+.profile-hero-text {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: $spacing-02;
+  min-inline-size: 0;
+}
+
+.profile-hero-name {
+  @include type-style('heading-04');
+
+  margin: 0;
+}
+
+.profile-title-pill {
+  @include type-style('heading-compact-01');
+
+  display: inline-flex;
+  align-items: center;
+  gap: $spacing-02;
+  padding: $spacing-02 $spacing-03;
+  border-radius: $spacing-05;
+  background: var(--cds-layer-02);
+  color: var(--cds-text-primary);
+}
+
+.profile-member-since {
+  @include type-style('body-compact-01');
+
+  margin: 0;
+  color: var(--cds-text-secondary);
+}
+
+.profile-stats-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr));
+  gap: $spacing-04;
+}
+
+.profile-section-block {
+  display: flex;
+  flex-direction: column;
+  gap: $spacing-04;
+}
+
+.profile-section-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: $spacing-03;
+}
+
+.profile-section-title {
+  @include type-style('heading-03');
+
+  display: inline-flex;
+  align-items: center;
+  gap: $spacing-03;
+  margin: 0;
+}
+
+.profile-section-count {
+  @include type-style('body-compact-01');
+
+  color: var(--cds-text-secondary);
+}
+
+.profile-badge-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(16rem, 1fr));
+  gap: $spacing-04;
+}
+
+.profile-badge-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: $spacing-04;
+  text-align: center;
+}
+
+.profile-badge-card-pinned {
+  border-inline-start: $spacing-02 solid var(--cds-support-info);
+}
+
+.profile-badge-media {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.profile-badge-body {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: $spacing-02;
+  min-inline-size: 0;
+}
+
+.profile-badge-title {
+  @include type-style('heading-02');
+
+  margin: 0;
+}
+
+.profile-badge-desc {
+  @include type-style('body-compact-01');
+
+  margin: 0;
+  color: var(--cds-text-secondary);
+}
+
+.profile-badge-milestone {
+  @include type-style('label-01');
+
+  padding: $spacing-01 $spacing-03;
+  border-radius: $spacing-05;
+  background: var(--cds-layer-02);
+  color: var(--cds-text-primary);
+}
+
+.profile-badge-date {
+  @include type-style('label-01');
+
+  color: var(--cds-text-helper);
+}
+
+.profile-pin-fieldset {
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.profile-pin-helper {
+  @include type-style('helper-text-01');
+
+  margin: $spacing-02 0 $spacing-04;
+  color: var(--cds-text-helper);
+}
+
+.profile-pin-list {
+  display: flex;
+  flex-direction: column;
+  gap: $spacing-02;
+}
+
+.profile-pin-option {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: $spacing-03;
+  padding: $spacing-02 $spacing-03;
+  background: var(--cds-layer-02);
+}
+
+@include breakpoint-down('sm') {
+  .profile-stats-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .profile-badge-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

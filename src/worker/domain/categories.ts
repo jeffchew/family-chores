@@ -1,50 +1,28 @@
-// Fixed category catalogs for chores, bonus requests, and adjustments (ADR 0031). Permanent.
-//
-// Why fixed presets: free-form text leads to typos and fragmented charts. Storing short lowercase
-// keys in nullable TEXT columns keeps validation strict while letting new presets be added later
-// without a schema migration. Mirrors src/web/categories.ts.
+// Worker-side category validators and DB coercion helpers (ADR 0031). Permanent.
+// Canonical category key lists and union types live in `src/shared/categories.ts`.
+import {
+  ADJUSTMENT_ADD_CATEGORIES,
+  ADJUSTMENT_DEDUCT_CATEGORIES,
+  BONUS_REQUEST_CATEGORIES,
+  CHORE_CATEGORIES,
+  type AdjustmentAddCategory,
+  type AdjustmentCategory,
+  type AdjustmentDeductCategory,
+  type BonusRequestCategory,
+  type ChoreCategory,
+} from '../../shared/categories';
 
-export const CHORE_CATEGORIES = [
-  'learning',
-  'cleaning',
-  'kitchen',
-  'household',
-  'personal',
-  'bonus',
-] as const;
-
-export type ChoreCategory = (typeof CHORE_CATEGORIES)[number];
-
-export const BONUS_REQUEST_CATEGORIES = [
-  'coins_cash',
-  'extra_help',
-  'learning',
-  'reimbursement',
-  'other',
-] as const;
-
-export type BonusRequestCategory = (typeof BONUS_REQUEST_CATEGORIES)[number];
-
-export const ADJUSTMENT_ADD_CATEGORIES = [
-  'bonus',
-  'coins_cash',
-  'refund',
-  'correction',
-  'other',
-] as const;
-
-export type AdjustmentAddCategory = (typeof ADJUSTMENT_ADD_CATEGORIES)[number];
-
-export const ADJUSTMENT_DEDUCT_CATEGORIES = [
-  'consequence',
-  'purchase',
-  'correction',
-  'other',
-] as const;
-
-export type AdjustmentDeductCategory = (typeof ADJUSTMENT_DEDUCT_CATEGORIES)[number];
-
-export type AdjustmentCategory = AdjustmentAddCategory | AdjustmentDeductCategory;
+export {
+  ADJUSTMENT_ADD_CATEGORIES,
+  ADJUSTMENT_DEDUCT_CATEGORIES,
+  BONUS_REQUEST_CATEGORIES,
+  CHORE_CATEGORIES,
+  type AdjustmentAddCategory,
+  type AdjustmentCategory,
+  type AdjustmentDeductCategory,
+  type BonusRequestCategory,
+  type ChoreCategory,
+};
 
 const CHORE_SET: ReadonlySet<string> = new Set(CHORE_CATEGORIES);
 const BONUS_SET: ReadonlySet<string> = new Set(BONUS_REQUEST_CATEGORIES);

@@ -11,7 +11,7 @@
 import type { Actor, Role } from '../actor';
 import { formatChoreTitleWithTier } from '../domain/choreTiers';
 import { isInvestmentPrincipalRefType } from '../domain/investments';
-import { getTimeZone, localDate } from '../domain/recurrence';
+import { localDate } from '../domain/recurrence';
 import { isSavingsPointTransferRefType, SAVINGS_INTEREST_CAP_CENTS } from '../domain/savings';
 import { getInvestingTotalsByKid } from './investments';
 import { evaluateKidSavings, SAVINGS_FAST_PATH_LIMIT, type RawSavingsRow } from './savings';
@@ -49,54 +49,8 @@ function formatLocalDate(epochSeconds: number | null): string | null {
  * Turns a local household calendar day (YYYY-MM-DD) into the exact UTC epoch second at
  * local midnight (start of that day), handling DST transitions cleanly.
  */
-const dayStartFormatters = new Map<string, Intl.DateTimeFormat>();
-
-function dayStartFormatterFor(tz: string): Intl.DateTimeFormat {
-  let fmt = dayStartFormatters.get(tz);
-  if (!fmt) {
-    fmt = new Intl.DateTimeFormat('en-US', {
-      timeZone: tz,
-      year: 'numeric',
-      month: '2-digit',
-      day: '2-digit',
-      hour: '2-digit',
-      minute: '2-digit',
-      second: '2-digit',
-      hourCycle: 'h23',
-    });
-    dayStartFormatters.set(tz, fmt);
-  }
-  return fmt;
-}
-
-export function nyDayStartEpoch(day: string, tz: string = getTimeZone()): number | null {
-  const parsed = parseDateParts(day);
-  if (!parsed) return null;
-  const [y, m, d] = parsed;
-  const formatter = dayStartFormatterFor(tz);
-  // Start from UTC midnight of the same calendar date and adjust by the local offset at that instant.
-  // Re-checking once after the shift handles spring-forward / fall-back mornings accurately.
-  let guessMs = Date.UTC(y, m - 1, d, 0, 0, 0);
-  for (let i = 0; i < 2; i += 1) {
-    const parts = formatter.formatToParts(new Date(guessMs));
-    const get = (type: string) => Number(parts.find((p) => p.type === type)?.value ?? 0);
-    // Normalize hour 24 -> 0 so an ICU build that emits "24" for midnight can never shift
-    // the second pass back by 24 hours into the previous day.
-    const localAsUtc = Date.UTC(
-      get('year'),
-      get('month') - 1,
-      get('day'),
-      get('hour') % 24,
-      get('minute'),
-      get('second'),
-    );
-    const wantedAsUtc = Date.UTC(y, m - 1, d, 0, 0, 0);
-    const diffMs = wantedAsUtc - localAsUtc;
-    if (diffMs === 0) break;
-    guessMs += diffMs;
-  }
-  return Math.floor(guessMs / 1000);
-}
+import { nyDayStartEpoch } from '../domain/dateRange';
+export { nyDayStartEpoch };
 
 /**
  * Computes an inclusive [startEpoch, endEpoch) window in UTC seconds from optional YYYY-MM-DD

@@ -7,7 +7,7 @@
 // can never see a reward offered only to their sibling.
 import { env } from 'cloudflare:workers';
 import { beforeEach, describe, expect, it } from 'vitest';
-import { LEGACY_SOUND_MAP } from '../../../src/web/lib/legacySounds';
+import { LEGACY_SOUND_MAP } from '../../../src/shared/legacySounds';
 import { call, resetAuthTables, signedIn, type Caller } from '../../helpers';
 
 let parent: Caller;

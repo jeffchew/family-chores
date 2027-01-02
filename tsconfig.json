@@ -1,6 +1,10 @@
-// Root TypeScript config. Only points at the two real configs: one for the browser code and
-// one for the Worker, because they run in different runtimes with different globals.
+// Root TypeScript config. Points at the three runtime configs: shared ES2022 logic, browser code,
+// and Worker code, because web and Worker run in different runtimes with different globals.
 {
   "files": [],
-  "references": [{ "path": "./tsconfig.web.json" }, { "path": "./tsconfig.worker.json" }]
+  "references": [
+    { "path": "./tsconfig.shared.json" },
+    { "path": "./tsconfig.web.json" },
+    { "path": "./tsconfig.worker.json" }
+  ]
 }

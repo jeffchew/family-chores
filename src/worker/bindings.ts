@@ -53,6 +53,9 @@ export type AppEnv = Omit<
   DEMO_ACCESS_CODE?: string;
 };
 
+// Injectable fetch function used by services and routes so tests can script outbound HTTP calls.
+export type Fetcher = (input: string, init?: RequestInit) => Promise<Response>;
+
 // The Hono type parameter used by every route group. `Variables` is what middleware puts on the
 // request for later handlers to read with c.get(...). Defined once so routes cannot drift apart.
 export type AppContext = {

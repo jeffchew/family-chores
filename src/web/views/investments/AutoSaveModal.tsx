@@ -18,7 +18,7 @@ import {
   type AutoSaveConfig,
   type AutoSaveMode,
 } from '../../lib/savings';
-import type { PreviewKid } from '../people/ViewAsKid';
+import type { PreviewKid } from '../../hooks/useActiveKids';
 
 interface AutoSaveModalProps {
   current: AutoSaveConfig;

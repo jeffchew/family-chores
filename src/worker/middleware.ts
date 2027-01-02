@@ -2,11 +2,12 @@
 //
 // Why a separate file: authorization must be impossible to forget. Instead of each route
 // checking "is this person signed in?" by hand, routes are mounted behind these guards in
-// src/worker/index.ts, and tests/authorization-matrix.test.ts proves every route is covered.
+// src/worker/index.ts, and tests/worker/auth/authorization-matrix.test.ts proves every route is covered.
 import { createMiddleware } from 'hono/factory';
 import { getCookie, setCookie } from 'hono/cookie';
 import type { AppContext } from './bindings';
 import type { Role } from './actor';
+import { nowSeconds } from './domain/clock';
 import { sha256Hex } from './services/crypto';
 import { isDemoMode } from './services/demo';
 import { pruneOldExpiredOccurrences } from './repositories/choreOccurrences';
@@ -23,8 +24,7 @@ export const SESSION_TTL_SECONDS = 90 * 24 * 60 * 60;
 // A session is only written to at most this often (D1 writes are the scarce resource).
 const TOUCH_GAP_SECONDS = 60 * 60;
 
-/** Current time as UTC epoch seconds, the unit used for every timestamp in the database. */
-export const nowSeconds = () => Math.floor(Date.now() / 1000);
+export { nowSeconds };
 
 // Methods that cannot change anything. Everything else needs the Origin check.
 const SAFE_METHODS = new Set(['GET', 'HEAD', 'OPTIONS']);

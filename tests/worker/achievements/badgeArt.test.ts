@@ -11,7 +11,7 @@ import {
   resolveBadgeArt,
   seasonalPresetBadgeKey,
 } from '../../../src/web/lib/badgeArt';
-import { ICON_KEY, MAX_ICON_LENGTH } from '../../../src/worker/routes/adminChores';
+import { ICON_KEY, MAX_ICON_LENGTH } from '../../../src/worker/routes/helpers';
 
 describe('badgeArt catalog', () => {
   it('uses valid kebab-case icon keys within the Worker length limit', () => {

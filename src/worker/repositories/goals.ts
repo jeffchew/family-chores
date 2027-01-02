@@ -11,6 +11,9 @@ import {
   MAX_GOAL_CENTS,
   MAX_GOAL_TITLE,
   RECENT_GOALS_LIMIT,
+  type GoalKind,
+  type GoalPurchase,
+  type GoalStatus,
 } from '../domain/goals';
 import {
   forecastGoal,
@@ -18,14 +21,11 @@ import {
   type PlannerPlan,
   type PlannerVault,
   type VaultTermDays,
-} from '../domain/goalPlanner';
+} from '../../shared/goalPlanner';
 import { localDate } from '../domain/recurrence';
 import { mondayOfWeek, nyMidnightEpoch, shiftYmd } from '../domain/savings';
 
-export type GoalKind = 'amount' | 'reward';
-export type GoalStatus = 'active' | 'completed' | 'cancelled';
-// What the kid's shop history says about a reward goal's reward, since the goal was set.
-export type GoalPurchase = 'none' | 'pending' | 'approved';
+export type { GoalKind, GoalPurchase, GoalStatus };
 
 // The reward behind a reward goal. `offered` is false once it is archived or no longer offered to
 // this kid, and the goal then falls back to the price it stored.

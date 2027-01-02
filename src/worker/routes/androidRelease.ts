@@ -7,10 +7,10 @@
 // Cloudflare `EMAIL` binding (`EMAIL_FROM`). When a phone taps the link, `GET /api/android/download`
 // verifies the signature and streams the APK from the private GitHub Release (`GITHUB_REPO`).
 import { Hono } from 'hono';
-import type { AppContext } from '../bindings';
+import type { AppContext, Fetcher } from '../bindings';
+import { nowSeconds } from '../domain/clock';
 import { hmacHex, timingSafeEqual } from '../services/crypto';
 import type { Mailer } from '../services/mailer';
-import { nowSeconds } from '../middleware';
 
 const GITHUB_REPO_RE = /^[A-Za-z0-9._-]+\/[A-Za-z0-9._-]+$/;
 const DOWNLOAD_LINK_TTL_DAYS = 30;
@@ -31,7 +31,7 @@ const MAX_ASSET_REDIRECTS = 2;
 const GITHUB_API_TIMEOUT_MS = 15_000;
 const ASSET_DOWNLOAD_TIMEOUT_MS = 30_000;
 
-export type Fetcher = (input: string, init?: RequestInit) => Promise<Response>;
+export type { Fetcher };
 
 /**
  * Ensures redirect targets from GitHub Releases point only to trusted GitHub asset hosts over

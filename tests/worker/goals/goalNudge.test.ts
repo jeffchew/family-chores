@@ -14,7 +14,7 @@ import {
   vaultPayoutDate,
   type NudgeInput,
 } from '../../../src/worker/domain/goalNudge';
-import type { PlannerVault } from '../../../src/worker/domain/goalPlanner';
+import type { PlannerVault } from '../../../src/shared/goalPlanner';
 import { addDays, localDate } from '../../../src/worker/domain/recurrence';
 import { adjustKidMoney } from '../../../src/worker/repositories/adjustments';
 import { getGoalNudge, type GoalNudge } from '../../../src/worker/repositories/goalNudge';

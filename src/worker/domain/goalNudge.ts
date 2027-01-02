@@ -4,8 +4,8 @@
 // copy must never promise something the numbers do not back. Plain inputs and plain output let
 // Vitest check every state and every boundary without a database. The repository assembles the
 // numbers (src/worker/repositories/goalNudge.ts) and the planner supplies the pace and the extra.
-import type { PlannerVault } from './goalPlanner';
-import type { GoalKind, GoalPurchase } from '../repositories/goals';
+import type { PlannerVault } from '../../shared/goalPlanner';
+import type { GoalKind, GoalPurchase } from './goals';
 
 /** The one state the Home card shows. `none` means there is no active goal. */
 export type GoalNudgeState =

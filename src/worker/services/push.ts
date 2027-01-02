@@ -3,7 +3,7 @@
 //
 // Why an interface: routes and notification helpers only need "send this alert to this device
 // token". Hiding Firebase Cloud Messaging behind PushSender lets tests pass a fake recorder and
-// lets local dev run with no Firebase credentials, matching src/worker/mailer.ts.
+// lets local dev run with no Firebase credentials, matching src/worker/services/mailer.ts.
 //
 // Why raw Web Crypto instead of firebase-admin: Workers Free has a 10 ms CPU ceiling and no Node
 // runtime. Signing a Google service-account JWT with crypto.subtle takes ~1 ms and the 1-hour
@@ -26,7 +26,7 @@ export interface PushSender {
   send(token: string, message: PushMessage): Promise<PushSendOutcome>;
 }
 
-// Android notification channel id created by the app on start (src/web/push.ts).
+// Android notification channel id created by the app on start (src/web/lib/push.ts).
 export const ANDROID_PUSH_CHANNEL_ID = 'family_chores_default';
 
 // Default no-op sender for local dev (no secret set) and tests that do not care about push.

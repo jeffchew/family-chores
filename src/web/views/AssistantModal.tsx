@@ -32,7 +32,7 @@ const MAX_HISTORY_TURNS = 12;
 const MAX_PRIOR_HISTORY_PAIRS = Math.floor((MAX_HISTORY_TURNS - 1) / 2);
 const MAX_MODEL_HISTORY_CHARS = 8000;
 const MAX_TOTAL_HISTORY_CHARS = 24_000;
-// Matches the server-side GEMINI_MODEL in src/worker/gemini.ts.
+// Matches the server-side GEMINI_MODEL in src/worker/services/gemini.ts.
 const GEMINI_MODEL = 'gemini-3.5-flash-lite';
 
 interface AssistantModalProps {

@@ -14,7 +14,7 @@
 // kid's screens read-only (ADR 0007); a banner above the switcher then reads "Viewing as <name>"
 // with an Exit button at its far end.
 
-import { lazy, Suspense, useEffect, useRef, useState } from 'react';
+import { lazy, Suspense, useEffect, useState } from 'react';
 import { useThemeSetting } from '@carbon-labs/react-theme-settings';
 import { Analytics, Chat, Trophy } from '@carbon/icons-react';
 import {
@@ -34,32 +34,20 @@ import {
   SkipToContent,
   Theme,
 } from '@carbon/react';
-import {
-  api,
-  ApiError,
-  getHouseholdProfiles,
-  isOutage,
-  isServedFromCache,
-  onServedFromCacheChange,
-  setCurrentUser,
-  type DemoPersonaKey,
-  type HouseholdProfileSummary,
-  type Me,
-} from './api';
+import { getHouseholdProfiles, type HouseholdProfileSummary } from './api';
 import { DemoBanner } from './components/DemoBanner';
-import { setHouseholdTimeZone } from './lib/format';
-import { clearReads } from './offline/offlineStore';
-import { clearRefusals, syncQueue } from './offline/offlineSync';
-import { cleanupPushOnSignOut, startPushSession } from './lib/push';
+import { startPushSession } from './lib/push';
 import { ProfileMenu, type ThemeSettingType } from './components/ProfileMenu';
 import { SignIn } from './views/SignIn';
-import type { ApiStatus } from './views/settings/AppSettings';
-import { KidScreens, type KidView } from './views/home/KidScreens';
+import { KidScreens, type KidView } from './KidScreens';
 import { ParentHome } from './views/home/ParentHome';
 import { UpdatePrompt } from './components/UpdatePrompt';
 import { LazyViewErrorBoundary } from './components/AppErrorBoundary';
-import { isBusyEditing, STALE_AFTER_MS, triggerAppRefresh } from './hooks/useStaleRefresh';
-import { useActiveKids, type PreviewKid } from './views/people/ViewAsKid';
+import { isBusyEditing, triggerAppRefresh } from './hooks/useStaleRefresh';
+import { useActiveKids, type PreviewKid } from './hooks/useActiveKids';
+import { useSubViewBackHandler } from './hooks/useBackHistory';
+import { useOfflineSync } from './hooks/useOfflineSync';
+import { clearLocalSessionData, useSession } from './hooks/useSession';
 
 // Lazy-loaded so `@carbon/ai-chat` and `@carbon/web-components` only load when opened.
 const AssistantModal = lazy(() =>
@@ -137,9 +125,6 @@ const PARENT_LINKS: { page: Page; label: string }[] = [
   { page: 'appSettings', label: 'App settings' },
 ];
 
-// null = signed out, undefined = still finding out.
-type Session = Me | null | undefined;
-
 // Where the chosen theme is remembered on this device. Not sent to the server: it is a display
 // preference, and each person's phone can differ.
 const THEME_KEY = 'family-chores-theme';
@@ -155,48 +140,12 @@ function loadThemeSetting(): ThemeSettingType {
   return 'dark';
 }
 
-/** Deletes Workbox private image caches (avatars & reward photos, vite.config.ts). */
-async function clearAvatarCache(): Promise<void> {
-  if (!('caches' in window)) return;
-  try {
-    await Promise.all([caches.delete('avatars'), caches.delete('reward-images')]);
-  } catch {
-    // Cache Storage can be blocked in private mode; nothing to wipe.
-  }
-}
-
-/**
- * Wipes everything this device kept for the signed-in person: in-memory user/epoch/cache flag,
- * pending offline-queue refusals, native push registration, IndexedDB saved answers and cached
- * profile pictures (ADR 0023, ADR 0026). Called on sign-out and on a 401 boot so a shared
- * device never leaks one person's data to the next.
- */
-async function clearLocalSessionData(): Promise<void> {
-  // Invalidate the session synchronously first so any in-flight GET or queue replay sees the new
-  // epoch and cannot write stale data back into IndexedDB or flip `servedFromCache`.
-  setCurrentUser(null);
-  clearRefusals();
-  await cleanupPushOnSignOut();
-  await clearReads();
-  await clearAvatarCache();
-}
-
 /**
  * Page shell. Asks the Worker who is signed in once on load, then shows sign-in or the app.
  * The health check feeds the "API" tag on the App settings page, a deployment smoke test kept from
  * Phase 1: it turns green only if the Worker and its database both answer.
  */
 export function App() {
-  const [me, setMe] = useState<Session>(undefined);
-  const [status, setStatus] = useState<ApiStatus>('checking');
-  // Shown when clicking Sign out fails (for example while offline), because the profile menu has
-  // already closed and silent failure would leave the person stuck without explanation.
-  const [signOutError, setSignOutError] = useState<string | null>(null);
-  const signingOut = useRef(false);
-  // Demo persona switch state (ADR 0037). Only active when me.isDemo is true.
-  const [switchingDemo, setSwitchingDemo] = useState(false);
-  const [demoSwitchError, setDemoSwitchError] = useState<string | null>(null);
-  const switchingDemoRef = useRef(false);
   // Which page is open. A kid's page is 'home' or 'mySettings'.
   const [page, setPage] = useState<Page>('home');
   // Optional kid filter when jumping from ParentHome ("View history") to History & ledger.
@@ -225,11 +174,36 @@ export function App() {
   const [profileRefreshNonce, setProfileRefreshNonce] = useState(0);
   const [peopleRefreshNonce, setPeopleRefreshNonce] = useState(0);
   const [householdProfiles, setHouseholdProfiles] = useState<HouseholdProfileSummary[]>([]);
-  // Offline state (spec section 6). `offline` follows the browser's own connection flag, and
-  // `fromCache` is true while the screen is showing answers saved on this device. Either one
-  // shows the notice, because a Worker that errors is as unreachable as no signal.
-  const [offline, setOffline] = useState(() => !navigator.onLine);
-  const [fromCache, setFromCache] = useState(isServedFromCache);
+
+  function resetShellNavigation() {
+    setChatOpen(false);
+    setChatPrompt(null);
+    setProfileKidId(null);
+    setInsightsOpen(false);
+    setHistoryKidId(undefined);
+    setPreviewKid(null);
+    setPage('home');
+    setKidView('home');
+    setKidInvestmentsPane(undefined);
+  }
+
+  const {
+    me,
+    setMe,
+    status,
+    signOutError,
+    setSignOutError,
+    switchingDemo,
+    demoSwitchError,
+    setDemoSwitchError,
+    signedIn,
+    signOut,
+    switchDemoUser,
+  } = useSession(resetShellNavigation);
+
+  // Offline state & stale refresh (spec section 6, ADR 0023).
+  const { offline, fromCache } = useOfflineSync(Boolean(me));
+
   // The person's light / system / dark choice. useThemeSetting turns it into a Carbon theme:
   // light is g10, dark is g100, and system follows the phone and updates when it changes.
   const [themeSetting, setThemeSetting] = useState<ThemeSettingType>(loadThemeSetting);
@@ -293,86 +267,6 @@ export function App() {
     }
   }, [theme]);
 
-  // Records who is signed in, so saved answers are filed under them, then shows the app.
-  function signedIn(person: Me) {
-    if (person.timeZone) setHouseholdTimeZone(person.timeZone);
-    setCurrentUser(person.id);
-    setMe(person);
-  }
-
-  useEffect(() => {
-    let cancelled = false;
-    // A 401 means signed out. The sign-in screen is the safe default. With no signal, GET /api/me
-    // is answered from the copy saved on this device, so a signed-in person still opens the app.
-    api<Me>('GET', '/api/me')
-      .then((person) => {
-        if (!cancelled) signedIn(person);
-      })
-      .catch(async (e: unknown) => {
-        if (cancelled) return;
-        // A refusal means the session is gone, so saved answers and cached avatars belong to
-        // nobody now. Finish wiping before showing sign-in so nothing leaks across accounts.
-        if (e instanceof ApiError && e.status === 401) {
-          await clearLocalSessionData();
-          if (cancelled) return;
-        }
-        setMe(null);
-      });
-    fetch('/api/health')
-      .then((res) => {
-        if (!cancelled) setStatus(res.ok ? 'online' : 'offline');
-      })
-      .catch(() => {
-        if (!cancelled) setStatus('offline');
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, []);
-
-  // Follows the connection and where answers came from. When the connection returns, send any
-  // taps saved while it was down and, if old answers are on screen, load fresh ones.
-  useEffect(() => {
-    const stopCache = onServedFromCacheChange(() => setFromCache(isServedFromCache()));
-    const goOffline = () => setOffline(true);
-    const goOnline = () => {
-      setOffline(false);
-      void syncQueue();
-      if (isServedFromCache()) triggerAppRefresh();
-    };
-    window.addEventListener('offline', goOffline);
-    window.addEventListener('online', goOnline);
-    return () => {
-      stopCache();
-      window.removeEventListener('offline', goOffline);
-      window.removeEventListener('online', goOnline);
-    };
-  }, []);
-
-  // Coming back to a tab that sat hidden for a while reloads the screen, so it does not show old
-  // answers. Skipped while a dialog is open or someone is typing, so nothing they entered is lost.
-  useEffect(() => {
-    let hiddenAt: number | null = null;
-    const onVisibility = () => {
-      if (document.visibilityState === 'hidden') {
-        hiddenAt = Date.now();
-        return;
-      }
-      const wasHiddenFor = hiddenAt === null ? 0 : Date.now() - hiddenAt;
-      hiddenAt = null;
-      if (wasHiddenFor < STALE_AFTER_MS || !navigator.onLine || isBusyEditing()) return;
-      void syncQueue();
-      triggerAppRefresh();
-    };
-    document.addEventListener('visibilitychange', onVisibility);
-    return () => document.removeEventListener('visibilitychange', onVisibility);
-  }, []);
-
-  // Once someone is signed in, send any taps left from an earlier visit.
-  useEffect(() => {
-    if (me) void syncQueue();
-  }, [me]);
-
   // Inside the Android APK, prompt for notification permission and register the FCM token as soon
   // as the app opens after sign-in (ADR 0028). Tapping an alert opens Home and refreshes it.
   const signedInUserId = me?.id ?? null;
@@ -383,13 +277,7 @@ export function App() {
         if (!isBusyEditing()) triggerAppRefresh();
       },
       onTapped: () => {
-        setChatOpen(false);
-        setChatPrompt(null);
-        setProfileKidId(null);
-        setInsightsOpen(false);
-        setPreviewKid(null);
-        setPage('home');
-        setKidView('home');
+        resetShellNavigation();
         triggerAppRefresh();
       },
     });
@@ -406,61 +294,24 @@ export function App() {
       page !== 'home' ||
       (me.role !== 'parent' && kidView !== 'home')),
   );
-  const subViewRef = useRef({
-    chatOpen,
-    profileKidId,
-    insightsOpen,
-    previewKid,
-    page,
-    kidView,
-    role: me?.role,
-  });
-  useEffect(() => {
-    subViewRef.current = {
-      chatOpen,
-      profileKidId,
-      insightsOpen,
-      previewKid,
-      page,
-      kidView,
-      role: me?.role,
-    };
-  }, [chatOpen, profileKidId, insightsOpen, previewKid, page, kidView, me?.role]);
-
-  const pushedHistoryRef = useRef(false);
-  useEffect(() => {
-    if (inSubView && !pushedHistoryRef.current) {
-      window.history.pushState({ familyChoresSubView: true }, '');
-      pushedHistoryRef.current = true;
-    } else if (!inSubView) {
-      pushedHistoryRef.current = false;
+  useSubViewBackHandler(inSubView, () => {
+    if (chatOpen) {
+      setChatOpen(false);
+      setChatPrompt(null);
+    } else if (profileKidId !== null) {
+      setProfileKidId(null);
+    } else if (insightsOpen) {
+      setInsightsOpen(false);
+    } else if (previewKid && kidView !== 'home') {
+      setKidView('home');
+    } else if (previewKid) {
+      setPreviewKid(null);
+    } else if (page !== 'home') {
+      setPage('home');
+    } else if (me?.role !== 'parent' && kidView !== 'home') {
+      setKidView('home');
     }
-  }, [inSubView]);
-
-  useEffect(() => {
-    const onPopState = () => {
-      pushedHistoryRef.current = false;
-      const cur = subViewRef.current;
-      if (cur.chatOpen) {
-        setChatOpen(false);
-        setChatPrompt(null);
-      } else if (cur.profileKidId !== null) {
-        setProfileKidId(null);
-      } else if (cur.insightsOpen) {
-        setInsightsOpen(false);
-      } else if (cur.previewKid && cur.kidView !== 'home') {
-        setKidView('home');
-      } else if (cur.previewKid) {
-        setPreviewKid(null);
-      } else if (cur.page !== 'home') {
-        setPage('home');
-      } else if (cur.role !== 'parent' && cur.kidView !== 'home') {
-        setKidView('home');
-      }
-    };
-    window.addEventListener('popstate', onPopState);
-    return () => window.removeEventListener('popstate', onPopState);
-  }, []);
+  });
 
   function openAssistantWithPrompt(prompt: string) {
     setChatPrompt(prompt);
@@ -488,77 +339,6 @@ export function App() {
     setPreviewKid(null);
     setHistoryKidId(kidId);
     setPage('history');
-  }
-
-  // Instant demo persona switch (ADR 0037). Swaps the session cookie on the server, wipes local
-  // IndexedDB and image caches, resets shell navigation to Home, and loads the new persona.
-  async function switchDemoUser(persona: DemoPersonaKey) {
-    if (switchingDemoRef.current) return;
-    switchingDemoRef.current = true;
-    setSwitchingDemo(true);
-    setDemoSwitchError(null);
-    try {
-      await api('POST', '/api/me/demo-switch', { persona });
-      await clearLocalSessionData();
-      const nextMe = await api<Me>('GET', '/api/me');
-      setSignOutError(null);
-      setChatOpen(false);
-      setChatPrompt(null);
-      setProfileKidId(null);
-      setInsightsOpen(false);
-      setHistoryKidId(undefined);
-      setPreviewKid(null);
-      setPage('home');
-      setKidView('home');
-      signedIn(nextMe);
-    } catch (e: unknown) {
-      setDemoSwitchError(
-        !navigator.onLine || isOutage(e)
-          ? 'You need a connection to switch demo users. Reconnect and try again.'
-          : 'Something went wrong. Try again.',
-      );
-    } finally {
-      switchingDemoRef.current = false;
-      setSwitchingDemo(false);
-    }
-  }
-
-  // Ends the session on the server, then shows sign-in. The screen only resets after the server
-  // confirms (or returns 401 because the session already ended), because clearing the UI while the
-  // cookie is still valid would look signed out when it is not. Saved answers, refusals and cached
-  // pictures are wiped too so the next person on a shared phone cannot see them (ADR 0023, 0026).
-  async function signOut() {
-    if (signingOut.current) return;
-    signingOut.current = true;
-    setSignOutError(null);
-    try {
-      try {
-        await api('POST', '/api/me/logout');
-      } catch (e: unknown) {
-        if (!(e instanceof ApiError && e.status === 401)) {
-          setSignOutError(
-            !navigator.onLine || isOutage(e)
-              ? 'You need a connection to sign out. Reconnect and try again.'
-              : 'Something went wrong. Try again.',
-          );
-          return;
-        }
-      }
-      await clearLocalSessionData();
-      setSignOutError(null);
-      setChatOpen(false);
-      setChatPrompt(null);
-      setProfileKidId(null);
-      setInsightsOpen(false);
-      setMe(null);
-      setPage('home');
-      setHistoryKidId(undefined);
-      setPreviewKid(null);
-      setKidView('home');
-      setKidInvestmentsPane(undefined);
-    } finally {
-      signingOut.current = false;
-    }
   }
 
   return (

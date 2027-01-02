@@ -32,7 +32,7 @@ import {
 import { CHORE_CATEGORY_LIST, type ChoreCategory } from '../../lib/categories';
 import { IconPicker } from '../../components/IconPicker';
 import { WEEKDAY_NAMES, formatDollars, parseDollars } from '../../lib/format';
-import { STREAK_THEME_CHOICES } from '../achievements/habitHelpers';
+import { STREAK_THEME_CHOICES } from '../../components/habitHelpers';
 
 // What the repeat chips offer. "adhoc" is the one-time chore, the rest are cadence types.
 type Repeat = Cadence['type'] | 'adhoc';

@@ -5,7 +5,7 @@
 // Why Hono: a small router that runs on Workers with no setup (docs/architecture.md section 1).
 // Routes stay thin. All database access goes through src/worker/repositories (ADR 0003).
 import { Hono } from 'hono';
-import type { AppContext, AppEnv } from './bindings';
+import type { AppContext, AppEnv, Fetcher } from './bindings';
 import { createEmailMailer, type Mailer } from './services/mailer';
 import {
   requireRole,
@@ -16,26 +16,30 @@ import {
 import { createFcmPushSender, silentPushSender, type PushSender } from './services/push';
 import { setTimeZone } from './domain/recurrence';
 import { getMeta } from './repositories/meta';
+import { createAdminAchievementRoutes, createMeAchievementRoutes } from './routes/achievements';
+import { createAdminAdjustmentRoutes, createMeBonusRequestRoutes } from './routes/adjustments';
 import { createAdminRoutes } from './routes/admin';
-import { createAdminAchievementRoutes } from './routes/adminAchievements';
-import { createAdminAdjustmentRoutes } from './routes/adminAdjustments';
 import { createAdminChatInsightsRoutes } from './routes/adminChatInsights';
-import { createAdminChoreRoutes } from './routes/adminChores';
 import { createAdminHistoryRoutes } from './routes/adminHistory';
-import { createAdminInsightsRoutes } from './routes/adminInsights';
 import { createAdminReviewRoutes } from './routes/adminReview';
-import { createAdminRewardRoutes } from './routes/adminRewards';
-import { createAndroidReleaseRoutes, type Fetcher } from './routes/androidRelease';
+import { createAndroidReleaseRoutes } from './routes/androidRelease';
 import { createAuthRoutes } from './routes/auth';
 import { createChatRoutes } from './routes/chat';
+import { createAdminChoreRoutes, createMeChoreRoutes } from './routes/chores';
 import { createDiagnosticsRoutes } from './routes/diagnostics';
-import { createAdminGoalRoutes, createMeGoalRoutes } from './routes/goalRoutes';
+import { createAdminGoalRoutes, createMeGoalRoutes } from './routes/goals';
+import { createAdminHomeRoutes, createMeHomeRoutes } from './routes/home';
+import { createAdminInsightsRoutes, createMeInsightsRoutes } from './routes/insights';
+import { createAdminInvestmentRoutes, createMeInvestmentRoutes } from './routes/investments';
 import { createMeRoutes } from './routes/me';
 import {
   createAdminProfileRoutes,
   createMeProfileRoutes,
   createProfileRoutes,
 } from './routes/profiles';
+import { createAdminRewardRoutes, createMeRewardRoutes } from './routes/rewards';
+import { createAdminSavingsRoutes, createMeSavingsRoutes } from './routes/savings';
+import { createAdminTransferRoutes, createMeTransferRoutes } from './routes/transfers';
 
 /**
  * Builds the whole API. A function (not a top-level constant) so tests can pass a fake mailer,
@@ -106,23 +110,39 @@ export function createApp(
   // Read-only, PII-free operational diagnostics snapshot (bearer-secret protected).
   app.route('/api/diagnostics', createDiagnosticsRoutes());
 
-  // Signed-in routes. `me` is for the caller's own data, `profiles` is the money-free household
-  // kid showcase (ADR 0046), and `admin` is parents only.
-  app.route('/api/me', createMeRoutes(push));
-  app.route('/api/me', createChatRoutes(fetcher));
+  // Signed-in caller routes (`/api/me/*`), organized by domain alongside their admin twins.
+  app.route('/api/me', createMeRoutes());
+  app.route('/api/me', createMeHomeRoutes());
+  app.route('/api/me', createMeChoreRoutes(push));
+  app.route('/api/me', createMeRewardRoutes(push));
+  app.route('/api/me', createMeTransferRoutes(push));
+  app.route('/api/me', createMeBonusRequestRoutes(push));
+  app.route('/api/me', createMeSavingsRoutes());
+  app.route('/api/me', createMeInvestmentRoutes());
   app.route('/api/me', createMeGoalRoutes());
+  app.route('/api/me', createMeAchievementRoutes());
+  app.route('/api/me', createMeInsightsRoutes());
   app.route('/api/me', createMeProfileRoutes());
+  app.route('/api/me', createChatRoutes(fetcher));
+
+  // Money-free household kid profile showcase (ADR 0046).
   app.route('/api/profiles', createProfileRoutes());
+
+  // Parent-only management, review, insights, and View-as-kid twin routes (`/api/admin/*`).
   app.route('/api/admin', createAdminRoutes());
-  app.route('/api/admin', createAdminAchievementRoutes());
-  app.route('/api/admin', createAdminChatInsightsRoutes(fetcher));
-  app.route('/api/admin', createAdminHistoryRoutes());
-  app.route('/api/admin', createAdminInsightsRoutes());
+  app.route('/api/admin', createAdminHomeRoutes());
   app.route('/api/admin', createAdminChoreRoutes(push));
   app.route('/api/admin', createAdminRewardRoutes(push));
-  app.route('/api/admin', createAdminReviewRoutes(push));
+  app.route('/api/admin', createAdminTransferRoutes(push));
   app.route('/api/admin', createAdminAdjustmentRoutes(push));
+  app.route('/api/admin', createAdminSavingsRoutes());
+  app.route('/api/admin', createAdminInvestmentRoutes(push));
   app.route('/api/admin', createAdminGoalRoutes());
+  app.route('/api/admin', createAdminAchievementRoutes());
+  app.route('/api/admin', createAdminInsightsRoutes());
+  app.route('/api/admin', createAdminChatInsightsRoutes(fetcher));
+  app.route('/api/admin', createAdminHistoryRoutes());
+  app.route('/api/admin', createAdminReviewRoutes(push));
   app.route('/api/admin', createAdminProfileRoutes());
 
   // Any other /api path is a real 404 in JSON. Without this, the static-assets fallback would

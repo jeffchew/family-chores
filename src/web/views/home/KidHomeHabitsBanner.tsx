@@ -25,7 +25,7 @@ import {
   resolveStreakTheme,
   StreakCard,
   streakStageArtSrc,
-} from '../achievements/habitHelpers';
+} from '../../components/habitHelpers';
 
 interface ClaimItem {
   key: string;

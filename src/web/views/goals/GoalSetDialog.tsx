@@ -35,10 +35,10 @@ import {
   parseDollars,
   toPickerDate,
 } from '../../lib/format';
-import { projectPlan } from '../../lib/goalPlanner';
-import type { PlannerInput, PlannerPlan } from '../../lib/goalPlanner';
+import { projectPlan } from '../../../shared/goalPlanner';
+import type { PlannerInput, PlannerPlan } from '../../../shared/goalPlanner';
 import { hasRewardMedia, RewardMedia } from '../../components/RewardMedia';
-import type { PreviewKid } from '../people/ViewAsKid';
+import type { PreviewKid } from '../../hooks/useActiveKids';
 
 // Quick-pick chips for the amount field.
 const AMOUNT_CHIPS_CENTS = [2500, 5000, 10_000, 20_000];

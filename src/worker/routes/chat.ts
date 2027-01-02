@@ -6,14 +6,13 @@
 // Kid chat turns are logged to `kid_chat_logs` for parent Chat insights (ADR 0030); parent turns
 // (including "View as kid" preview sessions) are never logged.
 import { Hono } from 'hono';
-import type { AppContext } from '../bindings';
+import type { AppContext, Fetcher } from '../bindings';
 import { runHouseholdChat, type ChatTurn } from '../services/gemini';
 import {
   classifyChatTopic,
   countRecentKidChatTurns,
   recordKidChatLog,
 } from '../repositories/chatLogs';
-import type { Fetcher } from './androidRelease';
 
 // Keep prompts and token usage comfortably inside the Gemini free tier.
 // Model turns need a higher ceiling than user turns because Gemini's maxOutputTokens (1024)

@@ -36,7 +36,7 @@ vi.mock('../../../src/web/lib/push', () => ({
 vi.mock('../../../src/web/views/settings/MyDevices', () => ({
   MyDevices: () => <p>devices list</p>,
 }));
-vi.mock('../../../src/web/views/people/AvatarCropModal', () => ({
+vi.mock('../../../src/web/components/AvatarCropModal', () => ({
   AvatarCropModal: (p: {
     file: File;
     uploadPath: string;

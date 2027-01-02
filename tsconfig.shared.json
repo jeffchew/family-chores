@@ -1,0 +1,19 @@
+// TypeScript settings for runtime-agnostic shared code in src/shared. Type checking only (noEmit).
+// Neither DOM nor Cloudflare Worker globals are enabled here, so every module in src/shared is
+// guaranteed to run cleanly in both the browser bundle and the Worker runtime.
+{
+  "compilerOptions": {
+    "target": "ES2022",
+    "lib": ["ES2022"],
+    "module": "ESNext",
+    "moduleResolution": "bundler",
+    // Strict mode plus noUncheckedIndexedAccess: array and object lookups may be undefined.
+    "strict": true,
+    "noUncheckedIndexedAccess": true,
+    "noEmit": true,
+    "skipLibCheck": true,
+    "isolatedModules": true,
+    "types": []
+  },
+  "include": ["src/shared"]
+}

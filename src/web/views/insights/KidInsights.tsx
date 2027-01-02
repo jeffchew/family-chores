@@ -9,7 +9,7 @@ import { lazy, Suspense, useState } from 'react';
 import { ArrowLeft } from '@carbon/icons-react';
 import { Button, InlineLoading, Tab, TabList, TabPanel, TabPanels, Tabs } from '@carbon/react';
 import type { AppCarbonTheme } from '../../components/EChart';
-import type { PreviewKid } from '../people/ViewAsKid';
+import type { PreviewKid } from '../../hooks/useActiveKids';
 
 const KidOverviewTab = lazy(() =>
   import('./KidOverviewTab').then((m) => ({ default: m.KidOverviewTab })),

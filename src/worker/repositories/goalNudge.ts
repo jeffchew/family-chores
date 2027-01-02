@@ -18,7 +18,7 @@ import {
   findWeeklyPace,
   LOW_CONFIDENCE_WEEKS,
   type ExtraNudge,
-} from '../domain/goalPlanner';
+} from '../../shared/goalPlanner';
 import { INVESTMENT_REF_BUY, INVESTMENT_REF_CANCEL } from '../domain/investments';
 import {
   mondayOfWeek,

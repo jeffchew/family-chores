@@ -24,10 +24,9 @@
     "../scripts/**/*.d.ts",
     "../vitest.config.ts",
     "../worker-configuration.d.ts",
+    "../src/shared",
     "../src/worker",
     "../src/web/lib/badgeArt.ts",
-    "../src/web/lib/legacySounds.ts",
-    "../src/web/lib/soundCatalog.ts",
     "../src/web/offline/offlineQueue.ts",
     "../src/web/offline/offlineReads.ts"
   ]

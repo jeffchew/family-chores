@@ -32,7 +32,7 @@ import {
   MAX_ACTIVE_INVESTMENTS,
   previewInvestmentBonusCents,
 } from '../../lib/investments';
-import type { PreviewKid } from '../people/ViewAsKid';
+import type { PreviewKid } from '../../hooks/useActiveKids';
 
 interface BuyInvestmentModalProps {
   /** Kid's currently spendable balance (balance minus reserved). */

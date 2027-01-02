@@ -1,0 +1,493 @@
+// Shared cards, forms, pickers, day navigator, demo/preview banners, Home & chat overlay. Permanent.
+@use '@carbon/styles/scss/spacing' as *;
+@use '@carbon/styles/scss/border-radius' as *;
+@use '@carbon/styles/scss/motion' as *;
+@use '@carbon/styles/scss/breakpoint' as *;
+@use '@carbon/styles/scss/type' as *;
+
+// The settings tables scroll sideways on a phone instead of squeezing the email and buttons.
+.table-scroll {
+  overflow-x: auto;
+}
+
+// A lone action button at the far end above a list (Add a person on the People tab).
+.section-actions {
+  display: flex;
+  justify-content: flex-end;
+  margin-block-end: $spacing-05;
+}
+
+// The price tag never shrinks. Carbon tags cut their text with "..." when flex squeezes them, so
+// a price like $0.50 was unreadable on a phone. The title column gives up the room instead.
+.chore-price {
+  flex: 0 0 auto;
+  max-inline-size: none;
+}
+
+// The per-kid shop switches on the Rewards screen. They stack on a phone and sit side by side when
+// there is room, so each kid's name stays readable.
+.shop-switches {
+  display: flex;
+  flex-wrap: wrap;
+  gap: $spacing-05 $spacing-07;
+  margin-block-end: $spacing-05;
+}
+
+// Shown in place of the list when it is empty.
+.chore-empty {
+  margin-block-start: $spacing-05;
+  color: var(--cds-text-secondary);
+}
+
+// Every signed-in page title is an h1 so each page has one (axe rule page-has-heading-one). Carbon
+// draws a bare h1 larger than the h2 these titles used to be, so keep the earlier look.
+.cds--content h1 {
+  @include type-style('productive-heading-05');
+}
+
+// A heading with an action button at the far end (Chores and Add chore).
+.section-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: $spacing-05;
+  margin-block-end: $spacing-05;
+}
+
+// A labelled group of tappable chips (repeat, days, value, kids) in the side panel. The
+// fieldset border and padding are reset so only the label and chips show.
+.chip-group {
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+// The chips themselves, wrapping onto more lines on a narrow phone.
+.chip-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: $spacing-03;
+}
+
+// The icon picker: square buttons that wrap onto as many lines as the panel width needs.
+.icon-grid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: $spacing-02;
+}
+
+// The grid of Cards on every chore, reward and review list. One column on a phone, more columns
+// when the screen is wide enough for each Card to keep at least 18rem.
+.card-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(18rem, 1fr));
+  gap: $spacing-05;
+  margin-block-start: $spacing-05;
+
+  // Cards in a row already stretch to the tallest one. Let the body take the spare height so the
+  // footer buttons line up along the bottom when some cards have extra lines of text.
+  > .cds--card {
+    display: flex;
+    flex-direction: column;
+  }
+
+  > .cds--card > .cds--card__body {
+    flex: 1;
+  }
+}
+
+// The page controls under the kid's Home history (ADR 0018), set apart from the last card.
+.home-pagination {
+  margin-block-start: $spacing-05;
+}
+
+// The tags (value, status) and a quiet line beside them, wrapping on a narrow phone.
+.card-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: $spacing-03;
+}
+
+// A line of text inside a Card body (description, a kid's or parent's note), set off from the tags
+// above it. Card.Body already sets the type size, so this only adds the gap.
+.card-text {
+  margin-block-start: $spacing-03;
+}
+
+// Due date and tries left, quieter than the title.
+.chore-meta {
+  color: var(--cds-text-secondary);
+}
+
+// The parent's note shown next to a "Not approved" tag.
+.chore-note {
+  color: var(--cds-text-primary);
+}
+
+// Parent review duplicate and repeat flags (ParentHome.tsx).
+.duplicate-summary {
+  max-inline-size: none;
+  margin-block-end: $spacing-04;
+}
+
+.review-filter {
+  display: inline-grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  inline-size: fit-content;
+  max-inline-size: 100%;
+  margin-block-start: $spacing-03;
+
+  @include breakpoint-down('md') {
+    inline-size: 100%;
+  }
+}
+
+.card-flagged-duplicate {
+  border-inline-start: $spacing-02 solid var(--cds-support-error);
+}
+
+.card-flagged-repeat {
+  border-inline-start: $spacing-02 solid var(--cds-support-warning);
+}
+
+.duplicate-callout {
+  @include type-style('body-compact-01');
+
+  margin-block-start: $spacing-03;
+  padding: $spacing-02 $spacing-03;
+  border-inline-start: $spacing-01 solid var(--cds-support-warning);
+  background: var(--cds-layer-accent-01);
+  color: var(--cds-text-primary);
+}
+
+.duplicate-callout-strong {
+  border-inline-start-color: var(--cds-support-error);
+}
+
+// Past-day navigator under the kid's heading: the Today button on the left, the date picker on
+// the right. It wraps onto two lines on a narrow phone.
+.day-nav {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: $spacing-05;
+  margin-block: $spacing-05;
+}
+
+// The picker takes the space left beside the Today button, and drops under it only when there is
+// really no room.
+.day-nav-picker {
+  flex: 1 1 9rem;
+  min-inline-size: 0;
+
+  // The class sits on Carbon's own date-picker element, so only its children are targeted.
+  // Carbon fixes the single-date input at 18rem, which overflows the phone row. Repeating the
+  // full Carbon selector chain (plus our class) wins over its equal-specificity rule.
+  /* stylelint-disable selector-class-pattern -- Carbon's own BEM class names, not ours. */
+  &.cds--date-picker--next .cds--date-picker-container--single {
+    inline-size: 100%;
+
+    .cds--date-picker-input__wrapper,
+    .cds--date-picker__input {
+      inline-size: 100%;
+    }
+  }
+
+  // Red mark on calendar days with items waiting for a parent's approval.
+  &.cds--date-picker--next .cds--date-picker__day[data-pending='true'],
+  &.cds--date-picker--next .cds--date-picker__day.has-pending {
+    position: relative;
+
+    &::after {
+      position: absolute;
+      border-radius: 50%;
+      background-color: var(--cds-support-error);
+      block-size: 5px;
+      content: '';
+      inline-size: 5px;
+      inset-block-end: 3px;
+      inset-inline-start: 50%;
+      transform: translateX(-50%);
+    }
+
+    &.selected::after {
+      background-color: var(--cds-text-on-color);
+    }
+  }
+  /* stylelint-enable selector-class-pattern */
+}
+
+// Demo mode banner & persona switcher (ADR 0037). Matches .preview-banner layout with a subtle
+// Carbon layer background and compact popover switcher that works cleanly on mobile and desktop.
+.demo-banner-wrap {
+  margin-block-end: $spacing-05;
+}
+
+.demo-banner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: $spacing-03 $spacing-05;
+  padding: $spacing-03 $spacing-05;
+  border-inline-start: 3px solid var(--cds-support-info);
+  background: var(--cds-layer-01);
+}
+
+.demo-banner-copy {
+  @include type-style('body-compact-01');
+
+  display: flex;
+  flex: 1 1 16rem;
+  align-items: center;
+  gap: $spacing-03;
+  min-inline-size: 0;
+  color: var(--cds-text-primary);
+}
+
+.demo-banner-tag {
+  flex: none;
+}
+
+.demo-banner-loading {
+  inline-size: auto;
+}
+
+.demo-switcher-trigger svg {
+  transition: transform $duration-fast-02 motion(standard, productive);
+}
+
+.demo-switcher-trigger-open {
+  background: var(--cds-layer-selected-01);
+
+  svg {
+    transform: rotate(180deg);
+  }
+}
+
+.demo-switcher-panel {
+  min-inline-size: 15rem;
+  margin-block: $spacing-02;
+  padding: $spacing-02;
+  background: var(--cds-layer-01);
+}
+
+.demo-switcher-heading {
+  @include type-style('label-01');
+
+  margin-block-end: $spacing-02;
+  padding: $spacing-02 $spacing-03 $spacing-03;
+  border-block-end: 1px solid var(--cds-border-subtle-01);
+  color: var(--cds-text-secondary);
+}
+
+.demo-switcher-list {
+  display: flex;
+  flex-direction: column;
+  gap: $spacing-01;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.demo-switcher-item {
+  display: flex;
+  align-items: center;
+  gap: $spacing-03;
+  inline-size: 100%;
+  padding: $spacing-03;
+  border: 0;
+  border-radius: $border-radius-04;
+  background: transparent;
+  color: var(--cds-text-primary);
+  cursor: pointer;
+  font: inherit;
+  text-align: start;
+  transition: background-color $duration-fast-01 motion(standard, productive);
+
+  &:hover:not(:disabled) {
+    background: var(--cds-layer-hover-01);
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--cds-focus);
+    outline-offset: -2px;
+  }
+
+  &:disabled {
+    cursor: default;
+  }
+}
+
+.demo-switcher-item-current {
+  background: var(--cds-layer-selected-01);
+
+  .avatar {
+    background: var(--cds-background-brand);
+    color: var(--cds-text-on-color);
+  }
+}
+
+.demo-switcher-identity {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-inline-size: 0;
+}
+
+.demo-switcher-name {
+  @include type-style('body-compact-01');
+  @include font-weight('semibold');
+
+  color: var(--cds-text-primary);
+}
+
+.demo-switcher-role {
+  @include type-style('label-01');
+
+  color: var(--cds-text-secondary);
+}
+
+.demo-switcher-check {
+  flex: none;
+  color: var(--cds-link-primary);
+}
+
+// Demo sign-in persona cards (ADR 0037).
+.demo-signin {
+  max-inline-size: 36rem;
+}
+
+.demo-signin-subtitle {
+  @include type-style('body-compact-01');
+
+  margin-block-start: $spacing-03;
+  color: var(--cds-text-secondary);
+}
+
+.demo-persona-card {
+  inline-size: 100%;
+}
+
+// "Viewing as <kid>" strip with the Exit button (KidScreens.tsx). The Exit button stays at the far
+// end on a phone; it is the text that wraps onto a second line when it does not fit.
+// Uses a Carbon layer color so it stands out from the page without a custom color.
+.preview-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: $spacing-05;
+  margin-block-end: $spacing-05;
+  padding: $spacing-03 $spacing-05;
+  background: var(--cds-layer-01);
+
+  // min-inline-size 0 lets the text shrink and wrap instead of pushing the button off the row.
+  > span {
+    flex: 1 1 auto;
+    min-inline-size: 0;
+  }
+
+  // Carbon reserves room for an icon at the end of a button. There is no icon, so drop it.
+  /* stylelint-disable selector-class-pattern -- Carbon's own BEM class name, not ours. */
+  .cds--btn {
+    flex: none;
+    padding-inline-end: $spacing-05;
+  }
+  /* stylelint-enable selector-class-pattern */
+}
+
+// The kid's balance (BigNumber) on top, left-aligned, with the screen switcher under it.
+.kid-bar {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: $spacing-05;
+  margin-block-end: $spacing-05;
+}
+
+.kid-switcher {
+  inline-size: 100%;
+  max-inline-size: 20rem;
+}
+
+.kid-tabs {
+  inline-size: 100%;
+}
+
+.kid-tab-panel {
+  padding-inline: 0;
+  padding-block-start: $spacing-05;
+}
+
+// Left-aligned above the switcher.
+.kid-balance {
+  text-align: start;
+}
+
+// The parent's balance with the Add and Deduct buttons to its right (ADR 0020). Wraps on a very
+// narrow screen, so the buttons drop under the number instead of overflowing.
+.kid-balance-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: $spacing-05;
+}
+
+.kid-balance-actions {
+  display: flex;
+  gap: $spacing-03;
+}
+
+// Space between the error in the money dialog and the first field.
+.adjust-error {
+  margin-block-end: $spacing-05;
+  max-inline-size: none;
+}
+
+// The line at the top of the Send money dialog saying a parent has to approve it.
+.send-intro {
+  margin-block-end: $spacing-05;
+}
+
+// Full-screen Carbon AI Chat overlay opened from the header chat button. Sits above Carbon's
+// Header (z-index 8000) and inherits --cds-* tokens from <Theme className="app-root">.
+.assistant-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 9000;
+  background: var(--cds-background);
+}
+
+.assistant-overlay-loading {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.assistant-chat {
+  display: block;
+  inline-size: 100%;
+  block-size: 100dvh;
+}
+
+.assistant-fallback-card {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: $spacing-05;
+  inline-size: min(28rem, calc(100% - #{$spacing-07}));
+}
+
+.lazy-fallback-card,
+.app-error-card {
+  max-inline-size: 32rem;
+}
+
+.lazy-fallback-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: $spacing-03;
+}

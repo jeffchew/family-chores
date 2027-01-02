@@ -2,9 +2,9 @@
 //
 // Why under /api/admin: mounted behind `requireSameOrigin`, `setApiSecurityHeaders`,
 // `requireSession`, and `requireRole('parent')` automatically (ADR 0003), and verified by
-// `tests/authorization-matrix.test.ts` so kids can never read chat logs or summaries.
+// `tests/worker/auth/authorization-matrix.test.ts` so kids can never read chat logs or summaries.
 import { Hono } from 'hono';
-import type { AppContext } from '../bindings';
+import type { AppContext, Fetcher } from '../bindings';
 import { summarizeKidChatThemes } from '../services/gemini';
 import {
   CHAT_TOPICS,
@@ -15,7 +15,6 @@ import {
   type ChatInsightsRange,
   type ChatTopic,
 } from '../repositories/chatLogs';
-import type { Fetcher } from './androidRelease';
 
 const VALID_RANGES: readonly ChatInsightsRange[] = ['7', '30', '90', 'all'];
 

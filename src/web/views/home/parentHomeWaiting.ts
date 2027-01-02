@@ -15,7 +15,7 @@ import {
 import { bonusCategoryMeta } from '../../lib/categories';
 import type { DuplicateFlag } from '../../lib/duplicateChores';
 import { formatDateTime, formatDollars, formatPendingChoreDescription } from '../../lib/format';
-import type { HomeCardData } from './homeCards';
+import type { HomeCardData } from '../../components/homeCards';
 
 // One thing waiting for a decision (chore, reward, transfer or bonus request), with what the
 // buttons and the dialog need. The key says which table the id is from, because ids overlap.

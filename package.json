@@ -20,7 +20,7 @@
     "lint:js": "eslint .",
     "dev": "vite",
     "build": "node scripts/build.js",
-    "typecheck": "tsc -p tsconfig.web.json && tsc -p tsconfig.worker.json && tsc -p tests/tsconfig.json && tsc -p tests/web/tsconfig.json && tsc -p tests/ui/tsconfig.json && tsc -p e2e/tsconfig.json",
+    "typecheck": "tsc -p tsconfig.shared.json && tsc -p tsconfig.web.json && tsc -p tsconfig.worker.json && tsc -p tests/tsconfig.json && tsc -p tests/web/tsconfig.json && tsc -p tests/ui/tsconfig.json && tsc -p e2e/tsconfig.json",
     "types": "wrangler types",
     "lint": "npm run lint:js && npm run lint:styles && npm run lint:md",
     "deploy": "node scripts/deploy.js",

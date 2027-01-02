@@ -13,8 +13,8 @@ import {
   setTimeZone,
 } from '../../../src/worker/domain/recurrence';
 import { signAndroidDownload } from '../../../src/worker/routes/androidRelease';
-import { LEGACY_SOUND_MAP } from '../../../src/web/lib/legacySounds';
-import { buildSoundChoices, normalizeSoundKey } from '../../../src/web/lib/soundCatalog';
+import { LEGACY_SOUND_MAP } from '../../../src/shared/legacySounds';
+import { buildSoundChoices, normalizeSoundKey } from '../../../src/shared/soundCatalog';
 import { resetAuthTables, signedIn } from '../../helpers';
 
 const silentMailer: Mailer = {

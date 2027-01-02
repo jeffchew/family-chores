@@ -1,15 +1,20 @@
-// Fixed category catalogs and Carbon tag/chart labels for the web app (ADR 0031). Permanent.
-// Mirrors src/worker/categories.ts so pickers, tags, and Insights charts stay in sync.
+// Carbon tag/chart metadata and lookup helpers for fixed categories (ADR 0031). Permanent.
+// Canonical category keys and union types live in `src/shared/categories.ts`.
+import type {
+  AdjustmentAddCategory,
+  AdjustmentCategory,
+  AdjustmentDeductCategory,
+  BonusRequestCategory,
+  ChoreCategory,
+} from '../../shared/categories';
 
-export type ChoreCategory =
-  'learning' | 'cleaning' | 'kitchen' | 'household' | 'personal' | 'bonus';
-
-export type BonusRequestCategory =
-  'coins_cash' | 'extra_help' | 'learning' | 'reimbursement' | 'other';
-
-export type AdjustmentAddCategory = 'bonus' | 'coins_cash' | 'refund' | 'correction' | 'other';
-export type AdjustmentDeductCategory = 'consequence' | 'purchase' | 'correction' | 'other';
-export type AdjustmentCategory = AdjustmentAddCategory | AdjustmentDeductCategory;
+export type {
+  AdjustmentAddCategory,
+  AdjustmentCategory,
+  AdjustmentDeductCategory,
+  BonusRequestCategory,
+  ChoreCategory,
+};
 
 export type CarbonTagType =
   'blue' | 'teal' | 'purple' | 'cyan' | 'magenta' | 'green' | 'red' | 'warm-gray' | 'cool-gray';

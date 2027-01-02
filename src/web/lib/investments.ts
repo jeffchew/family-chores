@@ -1,37 +1,18 @@
-// Client-side mirror of Kid Investment (Time Vault CD) presets and countdown formatters (ADR 0034).
-// Permanent.
-//
-// Why mirrored: the web bundle cannot import from src/worker, and the buy modal needs immediate
-// live payout previews without a round trip. The Worker remains authoritative on every mutation.
-
-export interface InvestmentTermPreset {
-  durationDays: number;
-  bonusBps: number;
-  label: string;
-}
-
-export const INVESTMENT_AMOUNT_PRESETS_CENTS = [500, 1000, 2000, 5000] as const;
-
-export const INVESTMENT_TERM_PRESETS: readonly InvestmentTermPreset[] = [
-  { durationDays: 14, bonusBps: 400, label: '14 days (+4%)' },
-  { durationDays: 30, bonusBps: 1000, label: '30 days (+10%)' },
-  { durationDays: 90, bonusBps: 3500, label: '90 days (+35%)' },
-] as const;
-
-export const MAX_ACTIVE_INVESTMENTS = 10;
-
-/** Parent-gifted Time Vault limits, mirroring src/worker/investments.ts (ADR 0045). */
-export const MIN_GIFT_PRINCIPAL_CENTS = 100;
-export const MAX_GIFT_PRINCIPAL_CENTS = 100_000;
-export const MAX_GIFT_NOTE_LENGTH = 140;
+// Browser display helpers for Kid Investments / Time Vault CDs (ADR 0034). Permanent.
+// Canonical presets, limits, and bonus math live in `src/shared/investments.ts`.
+export {
+  INVESTMENT_AMOUNT_PRESETS_CENTS,
+  INVESTMENT_TERM_PRESETS,
+  MAX_ACTIVE_INVESTMENTS,
+  MAX_GIFT_NOTE_LENGTH,
+  MAX_GIFT_PRINCIPAL_CENTS,
+  MIN_GIFT_PRINCIPAL_CENTS,
+  previewInvestmentBonusCents,
+  type InvestmentTermPreset,
+} from '../../shared/investments';
 
 /** Canned explainer question used in both the Assistant starter pills and Investments tab link. */
 export const INVESTMENT_EXPLAINER_PROMPT = 'How do Time Vaults and investing work?';
-
-/** Exact integer-cent bonus preview matching src/worker/investments.ts. */
-export function previewInvestmentBonusCents(principalCents: number, bonusBps: number): number {
-  return Math.round((principalCents * bonusBps) / 10_000);
-}
 
 /** Progress percentage (0..100 integer) from createdAt to maturesAt at `nowSeconds`. */
 export function investmentProgressPct(

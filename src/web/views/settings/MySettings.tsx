@@ -16,8 +16,8 @@ import {
   isNativePushAvailable,
   subscribePushSnapshot,
 } from '../../lib/push';
-import { AvatarPicker } from '../people/AvatarPicker';
-import { useAvatarEditor } from '../people/AvatarEditor';
+import { AvatarPicker } from '../../components/AvatarPicker';
+import { useAvatarEditor } from '../../components/AvatarEditor';
 import { MyDevices } from './MyDevices';
 
 type SettingsSection = 'profile' | 'notifications' | 'devices';

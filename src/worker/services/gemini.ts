@@ -24,7 +24,7 @@ import {
   queryTransfers,
   type ChatMemberSummary,
 } from '../repositories/chatQueries';
-import type { Fetcher } from '../routes/androidRelease';
+import type { Fetcher } from '../bindings';
 
 // Free-tier friendly Flash-Lite model (~15 RPM / ~500 RPD on Google AI Studio free tier).
 export const GEMINI_MODEL = 'gemini-3.5-flash-lite';

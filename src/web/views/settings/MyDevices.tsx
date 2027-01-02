@@ -5,7 +5,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { InlineLoading, InlineNotification } from '@carbon/react';
 import { api, type Device } from '../../api';
-import { DeviceList } from './DeviceList';
+import { DeviceList } from '../../components/DeviceList';
 
 /** Loads GET /api/me/sessions and offers a sign-out per other device. */
 export function MyDevices() {

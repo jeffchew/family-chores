@@ -24,7 +24,7 @@ import {
   SAVINGS_MAX_TRANSFER_CENTS,
   SAVINGS_TRANSFER_PRESETS_CENTS,
 } from '../../lib/savings';
-import type { PreviewKid } from '../people/ViewAsKid';
+import type { PreviewKid } from '../../hooks/useActiveKids';
 
 export type SavingsTransferMode = 'deposit' | 'withdraw';
 

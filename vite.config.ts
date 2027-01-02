@@ -60,7 +60,7 @@ function collectEntryBootAssets(globDirectory: string): string[] {
 }
 
 /**
- * Lists `.mp3` files present in `public/sounds/` at build/dev time so `src/web/sounds.ts` plays
+ * Lists `.mp3` files present in `public/sounds/` at build/dev time so `src/web/lib/sounds.ts` plays
  * custom household MP3s when present and falls back to built-in Web Audio synthesized chimes with
  * zero wasted network requests when `public/sounds/` has no MP3 files.
  */
@@ -83,7 +83,7 @@ export default defineConfig({
     // bindings. The environment comes from CLOUDFLARE_ENV, set by scripts/build.js.
     cloudflare(),
     // Makes the app installable and generates the service worker (offline caching, docs/architecture.md section 7).
-    // prompt: a new version downloads in the background, then src/web/UpdatePrompt.tsx shows a toast
+    // prompt: a new version downloads in the background, then src/web/components/UpdatePrompt.tsx shows a toast
     // and the person taps Update to switch to it. A silent update left open apps on an old build.
     VitePWA({
       registerType: 'prompt',

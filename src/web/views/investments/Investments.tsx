@@ -64,7 +64,7 @@ import { GoalPane } from '../goals/GoalPane';
 import { GoalSetDialog } from '../goals/GoalSetDialog';
 import { RedeemInvestmentModal } from './RedeemInvestmentModal';
 import { SavingsTransferModal, type SavingsTransferMode } from './SavingsTransferModal';
-import type { PreviewKid } from '../people/ViewAsKid';
+import type { PreviewKid } from '../../hooks/useActiveKids';
 
 type InvestmentsSubPane = 'savings' | 'vaults' | 'goal';
 const SUB_PANES: InvestmentsSubPane[] = ['savings', 'vaults', 'goal'];

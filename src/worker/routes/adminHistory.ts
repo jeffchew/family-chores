@@ -3,7 +3,7 @@
 //
 // Why under /api/admin: automatically protected by setApiSecurityHeaders, requireSameOrigin,
 // requireSession, and requireRole('parent') (ADR 0003), and verified by
-// tests/authorization-matrix.test.ts.
+// tests/worker/auth/authorization-matrix.test.ts.
 import { Hono } from 'hono';
 import type { AppContext } from '../bindings';
 import {
@@ -13,7 +13,7 @@ import {
   type HistoryKind,
   type HistoryRange,
 } from '../repositories/history';
-import { parseId } from './adminChores';
+import { parseId } from './helpers';
 
 const RANGES: readonly HistoryRange[] = ['1', 'yesterday', '7', '30', '90', 'all'];
 const KINDS: readonly HistoryKind[] = [

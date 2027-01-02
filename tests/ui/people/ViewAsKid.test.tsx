@@ -10,7 +10,7 @@ vi.mock('../../../src/web/api', async (importOriginal) => ({
   api: apiMock,
 }));
 
-import { useActiveKids } from '../../../src/web/views/people/ViewAsKid';
+import { useActiveKids } from '../../../src/web/hooks/useActiveKids';
 
 function person(over: Partial<Person> & Pick<Person, 'id' | 'displayName'>): Person {
   return {

@@ -13,9 +13,9 @@ import { Button, InlineLoading, InlineNotification, Modal, Tag } from '@carbon/r
 import { Avatar } from '../../components/Avatar';
 import { Card } from '../../components/Card';
 import { api, type Device, type Person } from '../../api';
-import { AvatarPicker } from './AvatarPicker';
-import { useAvatarEditor } from './AvatarEditor';
-import { DeviceList } from '../settings/DeviceList';
+import { AvatarPicker } from '../../components/AvatarPicker';
+import { useAvatarEditor } from '../../components/AvatarEditor';
+import { DeviceList } from '../../components/DeviceList';
 import { PersonModal } from './PersonModal';
 
 // What the add and edit dialog is doing: nothing, adding, or editing this person.

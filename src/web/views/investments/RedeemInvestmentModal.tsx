@@ -16,7 +16,7 @@ import {
   type RedeemInvestmentResponse,
 } from '../../api';
 import { formatDollars } from '../../lib/format';
-import type { PreviewKid } from '../people/ViewAsKid';
+import type { PreviewKid } from '../../hooks/useActiveKids';
 
 interface RedeemInvestmentModalProps {
   cd: InvestmentCard;

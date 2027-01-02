@@ -8,7 +8,7 @@
 // - PATCH /api/admin/kids/:id/profile gives parents View-as-kid parity (ADR 0022).
 import { Hono } from 'hono';
 import type { AppContext } from '../bindings';
-import { nowSeconds } from '../middleware';
+import { nowSeconds } from '../domain/clock';
 import { MAX_PINNED_BADGES, parseProfileBadgeKey } from '../domain/profiles';
 import {
   getKidProfile,
@@ -16,8 +16,8 @@ import {
   listHouseholdKidProfiles,
   updateKidProfileCustomization,
 } from '../repositories/profiles';
-import { asObject, parseId } from './adminChores';
-import { sendAvatar } from './validation/avatarInput';
+import { asObject, parseId } from './helpers';
+import { sendAvatar } from './media';
 
 interface ParsedProfileCustomization {
   featuredBadgeKey: string | null;

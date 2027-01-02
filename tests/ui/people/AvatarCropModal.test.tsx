@@ -40,7 +40,7 @@ vi.mock('react-easy-crop', () => ({
 }));
 
 import { ApiError } from '../../../src/web/api';
-import { AvatarCropModal } from '../../../src/web/views/people/AvatarCropModal';
+import { AvatarCropModal } from '../../../src/web/components/AvatarCropModal';
 
 const PATH = '/api/me/avatar';
 const AREA = [10, 20, 300, 300];

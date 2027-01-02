@@ -1,0 +1,286 @@
+// App shell, theme surfaces, sign-in, avatars, profile menu, offline & update banners. Permanent.
+@use '@carbon/styles/scss/colors' as colors;
+@use '@carbon/styles/scss/spacing' as *;
+@use '@carbon/styles/scss/breakpoint' as *;
+@use '@carbon/styles/scss/type' as *;
+
+// Dark fallback matching the PWA manifest (g100) before React mounts <Theme className="app-root">.
+// Prevents a jarring white screen during initial boot or if a script load fails.
+html,
+body {
+  background: colors.$gray-100;
+  color: colors.$gray-10;
+}
+
+// Page wrapper. min-height uses dvh so mobile browser toolbars do not cause extra scrolling.
+.app-shell {
+  box-sizing: border-box;
+  min-height: 100dvh;
+  padding: $spacing-07;
+}
+
+// The "API online" tag, spaced away from the notification below it.
+.app-status {
+  margin-block-end: $spacing-05;
+}
+
+// The themed page wrapper (the Theme element in App.tsx). The theme's color variables only exist
+// inside it, so it paints the background and fills the screen. Without this the area below short
+// content shows the browser's white.
+.app-root {
+  min-block-size: 100dvh;
+  background: var(--cds-background);
+  color: var(--cds-text-primary);
+}
+
+// Light theme (g10) card, tile, and banner definition. In Carbon g10, white surfaces
+// (--cds-layer-01, #fff) sit on a very light gray background (--cds-background, #f4f4f4) with no
+// default border on Card or Tile, so cards can fade into the page. Wrapping only the theme prefix
+// in :where() gives each selector specificity (0, 1, 0): higher than the CSS reset (`div { border: 0 }`)
+// while remaining equal to (and earlier in source order than) all colored `border-inline-start`
+// accent rules below so accent stripes always win cleanly.
+/* stylelint-disable selector-class-pattern -- Carbon's own theme/component BEM classes. */
+:where(.app-root.cds--g10) .cds--card:where(:not(.cds--card--clickable)),
+:where(.app-root.cds--g10) .cds--tile:where(:not(.cds--tile--clickable)),
+:where(.app-root.cds--g10) .preview-banner,
+:where(.app-root.cds--g10) .demo-banner {
+  border: 1px solid var(--cds-border-subtle-00);
+  box-shadow: 0 1px 3px color-mix(in srgb, var(--cds-shadow) 20%, transparent);
+}
+
+// Surfaces that already declare the fainter border-subtle-01 (#e0e0e0) in both themes get the
+// crisper border-subtle-00 (#c6c6c6) and subtle lift in light mode while keeping accent stripes.
+.app-root.cds--g10 :where(.streak-card, .badge-showcase, .countdown-challenge-tile) {
+  border-block-color: var(--cds-border-subtle-00);
+  border-inline-end-color: var(--cds-border-subtle-00);
+  box-shadow: 0 1px 3px color-mix(in srgb, var(--cds-shadow) 20%, transparent);
+}
+
+.app-root.cds--g10
+  :where(.streak-card:not(.streak-card-hit, .streak-card-stage-3), .badge-showcase) {
+  border-inline-start-color: var(--cds-border-subtle-00);
+}
+/* stylelint-enable selector-class-pattern */
+
+// The page content next to the side navigation. Carbon's own margin is wrong for this app: it
+// reserves 48px (the rail) when the nav is a fixed 256px column on a wide screen, so the content
+// slid under the nav. On a wide screen (lg and up) the nav is always open, so the content starts
+// after its full width (16rem). Below lg the nav is a drawer that slides over the content, so the
+// content uses the full width of the phone. A kid has no side navigation, so only a parent's
+// content (.has-side-nav) gets the margin. The id selector makes this win over Carbon's own
+// margin rules without naming a Carbon class.
+.app-root #main-content {
+  margin-inline-start: 0;
+
+  &.has-side-nav {
+    margin-inline-start: 16rem;
+
+    @include breakpoint-down('lg') {
+      margin-inline-start: 0;
+    }
+  }
+}
+
+// Sign-in is a single narrow column so the form is easy to read on a phone and on a desktop.
+.app-narrow {
+  max-inline-size: 28rem;
+  margin-inline: auto;
+}
+
+// The theme switcher in the profile menu (ADR 0015, 0025). Its group legend ("Theme") names the
+// control for a screen reader, so it is hidden on screen the way Carbon hides its own labels.
+.theme-slot legend {
+  position: absolute;
+  overflow: hidden;
+  block-size: 1px;
+  inline-size: 1px;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+// Spacing for the package's group wrapper (the Labs stylesheet is not imported for one rule).
+.theme-slot fieldset {
+  margin: 0;
+}
+
+// Round profile picture (Avatar.tsx, ADR 0026). The image fills the circle; without one the
+// initials sit on a Carbon layer color.
+.avatar {
+  @include font-weight('semibold');
+
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  border-radius: 50%;
+  background: var(--cds-layer-accent-01);
+  color: var(--cds-text-primary);
+  line-height: 1;
+}
+
+.avatar-size-sm {
+  inline-size: 2rem;
+  block-size: 2rem;
+  font-size: 0.75rem;
+}
+
+.avatar-size-md {
+  inline-size: 2.5rem;
+  block-size: 2.5rem;
+  font-size: 0.875rem;
+}
+
+.avatar-size-lg {
+  inline-size: 3rem;
+  block-size: 3rem;
+  font-size: 1.125rem;
+}
+
+.avatar-size-xl {
+  inline-size: 5rem;
+  block-size: 5rem;
+  font-size: 1.75rem;
+}
+
+.avatar-initials::before {
+  content: attr(data-initials);
+}
+
+.avatar-image {
+  inline-size: 100%;
+  block-size: 100%;
+  object-fit: cover;
+}
+
+// The cropper needs a box with a size to draw in (AvatarCropModal.tsx).
+.avatar-crop {
+  position: relative;
+  block-size: 18rem;
+  margin-block-end: $spacing-05;
+  background: var(--cds-layer-01);
+}
+
+// The real file input is hidden; the "Add picture" button opens it.
+.avatar-file-input {
+  position: absolute;
+  overflow: hidden;
+  block-size: 1px;
+  inline-size: 1px;
+  clip-path: inset(50%);
+}
+
+// Picture and its buttons side by side on My settings; they wrap on a narrow phone.
+.avatar-setting {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: $spacing-05;
+  margin-block-end: $spacing-05;
+}
+
+.avatar-setting-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: $spacing-03;
+}
+
+// Equal-width tabs sized to the longest label on wide screens, full width on narrow viewports.
+.settings-switcher {
+  display: inline-grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  inline-size: fit-content;
+  max-inline-size: 100%;
+  margin-block: $spacing-05 $spacing-06;
+
+  @include breakpoint-down('md') {
+    inline-size: 100%;
+  }
+}
+
+// A person's picture and its buttons on a People card.
+.person-picture {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: $spacing-05;
+  margin-block-end: $spacing-05;
+}
+
+// The profile menu panel in the header (ProfileMenu.tsx, ADR 0025). The Popover sits at the right
+// end of the header bar; the panel hangs under it, aligned to the right edge.
+.profile-menu-panel {
+  min-inline-size: 16rem;
+  padding: $spacing-05;
+  background: var(--cds-layer-01);
+  color: var(--cds-text-primary);
+}
+
+.profile-menu-who {
+  display: flex;
+  align-items: center;
+  gap: $spacing-05;
+  margin-block-end: $spacing-05;
+}
+
+.profile-menu-name {
+  @include font-weight('semibold');
+}
+
+.profile-menu-role {
+  @include type-style('body-short-01');
+
+  color: var(--cds-text-secondary);
+}
+
+.profile-menu-list {
+  margin-block-start: $spacing-05;
+  padding: 0;
+  list-style: none;
+}
+
+// A divider sets the "View as" links apart from My settings and Sign out.
+.profile-menu-divided {
+  padding-block-start: $spacing-03;
+  border-block-start: 1px solid var(--cds-border-subtle-01);
+}
+
+.profile-menu-item {
+  display: block;
+  inline-size: 100%;
+  padding: $spacing-03 $spacing-02;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+  font: inherit;
+  text-align: start;
+
+  &:hover {
+    background: var(--cds-layer-hover-01);
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--cds-focus);
+    outline-offset: -2px;
+  }
+}
+
+// The "You're offline" notice at the top of the page. Carbon notifications cap their width at a
+// size meant for a toast, so it is stretched to the page and given room below, on a phone too.
+.offline-notice {
+  max-inline-size: none;
+  margin-block-end: $spacing-05;
+}
+
+// The "new version is ready" toast (UpdatePrompt.tsx). It floats at the bottom of the screen, above
+// the header and side menu, so it shows on every page and on the sign-in screen.
+.update-toast {
+  position: fixed;
+  inset-block-end: $spacing-05;
+  inset-inline: $spacing-05;
+  z-index: 9100;
+  max-inline-size: 30rem;
+  margin-inline: auto;
+}

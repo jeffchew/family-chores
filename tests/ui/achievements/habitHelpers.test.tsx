@@ -15,7 +15,7 @@ import {
   resolveStreakTheme,
   streakStage,
   streakStageArtSrc,
-} from '../../../src/web/views/achievements/habitHelpers';
+} from '../../../src/web/components/habitHelpers';
 import { challenge, monthly, weekly } from '../achievementFixtures';
 
 const RING_CIRCUMFERENCE = 2 * Math.PI * 45;

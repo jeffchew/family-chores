@@ -66,7 +66,7 @@ export default defineConfig({
       // Istanbul, not V8: the V8 provider does not run in the workerd pool (docs/test-plan.md A1).
       provider: 'istanbul',
       // Listing the source folders here makes files that no test imports show up as 0%.
-      include: ['src/worker/**/*.ts', 'src/web/**/*.{ts,tsx}'],
+      include: ['src/shared/**/*.ts', 'src/worker/**/*.ts', 'src/web/**/*.{ts,tsx}'],
       exclude: ['**/*.d.ts'],
       reporter: ['text', 'html', 'json-summary'],
       // Git-ignored.

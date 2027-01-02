@@ -34,7 +34,7 @@ import {
 } from '../repositories/redemptions';
 import { approveTransfer, listPendingTransfers, rejectTransfer } from '../repositories/transfers';
 import { listKidBalances } from '../repositories/users';
-import { asObject, isIntBetween, MAX_VALUE_CENTS, parseId } from './adminChores';
+import { asObject, isIntBetween, MAX_VALUE_CENTS, parseId } from './helpers';
 
 // The longest note a parent can leave. Same limit as a kid's comment.
 const MAX_REVIEW_COMMENT = 500;

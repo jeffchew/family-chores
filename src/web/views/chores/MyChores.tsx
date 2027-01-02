@@ -56,7 +56,7 @@ import {
 import { usePolling } from '../../hooks/useStaleRefresh';
 import { Card } from '../../components/Card';
 import { choreCategoryMeta } from '../../lib/categories';
-import { bonusRequestCard, HomeCard } from '../home/homeCards';
+import { bonusRequestCard, HomeCard } from '../../components/homeCards';
 import { iconBadge } from '../../components/IconBadge';
 import { formatDate, formatDollars, formatTierPriceRange, householdToday } from '../../lib/format';
 import { ComposeNoteModal } from '../../components/ComposeNoteModal';

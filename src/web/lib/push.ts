@@ -10,7 +10,7 @@
 // `isNativePushAvailable()` returns false and every function quietly no-ops.
 import { api } from '../api';
 
-// Matches ANDROID_PUSH_CHANNEL_ID in src/worker/push.ts so FCM notifications use this channel.
+// Matches ANDROID_PUSH_CHANNEL_ID in src/worker/services/push.ts so FCM notifications use this channel.
 const CHANNEL_ID = 'family_chores_default';
 
 // Local device preference: defaults to enabled ('true'). Only set to 'false' when the person

@@ -33,12 +33,12 @@ import {
   purchaseCard,
   transferCard,
   type HomeCardData,
-} from './homeCards';
+} from '../../components/homeCards';
 import { KidHomeGiftBanner } from './KidHomeGiftBanner';
 import { KidHomeGoalCard } from './KidHomeGoalCard';
 import { KidHomeHabitsBanner } from './KidHomeHabitsBanner';
 import { KidHomeInterestTile } from './KidHomeInterestTile';
-import type { PreviewKid } from '../people/ViewAsKid';
+import type { PreviewKid } from '../../hooks/useActiveKids';
 
 // One row of the kid's merged history: a chore, purchase, adjustment, transfer or bonus request,
 // with what is needed to order it.

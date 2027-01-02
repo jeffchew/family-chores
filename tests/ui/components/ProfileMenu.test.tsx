@@ -5,7 +5,7 @@ import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 import type { HouseholdProfileSummary, Me } from '../../../src/web/api';
 import { ProfileMenu } from '../../../src/web/components/ProfileMenu';
-import type { PreviewKid } from '../../../src/web/views/people/ViewAsKid';
+import type { PreviewKid } from '../../../src/web/hooks/useActiveKids';
 
 const parent: Me = { id: 1, role: 'parent', displayName: 'Alex', avatarVersion: null };
 const kid: Me = { id: 2, role: 'kid', displayName: 'Maya', avatarVersion: null };

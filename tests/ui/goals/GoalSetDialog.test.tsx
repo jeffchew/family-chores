@@ -25,7 +25,7 @@ vi.mock('../../../src/web/api', async (importOriginal) => ({
 }));
 
 import { ApiError } from '../../../src/web/api';
-import type { PreviewKid } from '../../../src/web/views/people/ViewAsKid';
+import type { PreviewKid } from '../../../src/web/hooks/useActiveKids';
 import { householdToday, toPickerDate } from '../../../src/web/lib/format';
 import { GoalSetDialog, type GoalSetDialogProps } from '../../../src/web/views/goals/GoalSetDialog';
 

@@ -40,7 +40,7 @@ import {
   resolveStreakTheme,
   StreakCard,
   streakStageArtSrc,
-} from './habitHelpers';
+} from '../../components/habitHelpers';
 
 /**
  * Full kid Trophy Case tab rendered inside KidInsights ("My progress" -> Achievements) and

@@ -5,7 +5,7 @@
 // inside executionCtx.waitUntil(...) so a push error never delays or breaks a user's action.
 import type { Context } from 'hono';
 import type { AppContext } from '../bindings';
-import { nowSeconds } from '../middleware';
+import { nowSeconds } from '../domain/clock';
 import type { PushMessage, PushSender } from './push';
 import {
   deletePushTokens,

@@ -6,7 +6,7 @@
 import { Hono } from 'hono';
 import type { AppContext } from '../bindings';
 import { isDemoMode } from '../services/demo';
-import { nowSeconds } from '../middleware';
+import { nowSeconds } from '../domain/clock';
 import { deleteAvatar } from '../repositories/avatars';
 import { listSessionsForUser, revokeSession } from '../repositories/sessions';
 import { getAutoApproveTransfers, setAutoApproveTransfers } from '../repositories/transfers';
@@ -18,7 +18,7 @@ import {
   updateUser,
   userExists,
 } from '../repositories/users';
-import { saveUploadedAvatar, sendAvatar } from './validation/avatarInput';
+import { saveUploadedAvatar, sendAvatar } from './media';
 
 // Same loose email check as sign-in (routes/auth.ts). The real proof is the code arriving.
 function normalizeEmail(value: unknown): string | null {

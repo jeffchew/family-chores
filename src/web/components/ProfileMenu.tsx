@@ -14,7 +14,7 @@ import { Trophy } from '@carbon/icons-react';
 import { HeaderGlobalAction, Popover, PopoverContent } from '@carbon/react';
 import type { HouseholdProfileSummary, Me } from '../api';
 import { Avatar } from './Avatar';
-import type { PreviewKid } from '../views/people/ViewAsKid';
+import type { PreviewKid } from '../hooks/useActiveKids';
 
 // The three choices the theme switcher offers. The package does not export its own type for this.
 export type ThemeSettingType = 'light' | 'system' | 'dark';

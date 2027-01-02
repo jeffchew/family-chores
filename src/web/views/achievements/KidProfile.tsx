@@ -30,7 +30,7 @@ import {
 import { Avatar } from '../../components/Avatar';
 import { BadgeMedallion } from '../../components/BadgeArtwork';
 import { formatDateWithYear, formatMonthYear } from '../../lib/format';
-import type { PreviewKid } from '../people/ViewAsKid';
+import type { PreviewKid } from '../../hooks/useActiveKids';
 
 const MAX_PINNED_BADGES = 3;
 

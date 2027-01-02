@@ -29,7 +29,7 @@ import { Avatar } from '../../components/Avatar';
 import { EChart, type AppCarbonTheme } from '../../components/EChart';
 import { formatDate, formatDollars } from '../../lib/format';
 import { formatMaturityDateTime, formatShortEpochDate } from '../../lib/investments';
-import type { PreviewKid } from '../people/ViewAsKid';
+import type { PreviewKid } from '../../hooks/useActiveKids';
 
 function formatAxisDollars(val: number): string {
   const abs = Math.abs(val);

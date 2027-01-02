@@ -31,7 +31,7 @@ import { formatDate, formatDollars, householdToday } from '../../lib/format';
 import { hasRewardMedia, RewardMedia } from '../../components/RewardMedia';
 import { playSound, RANDOM_SOUND } from '../../lib/sounds';
 import type { SavingsTransferMode } from '../investments/SavingsTransferModal';
-import type { PreviewKid } from '../people/ViewAsKid';
+import type { PreviewKid } from '../../hooks/useActiveKids';
 
 const GoalSetDialog = lazy(() =>
   import('../goals/GoalSetDialog').then((m) => ({ default: m.GoalSetDialog })),

@@ -1,0 +1,439 @@
+// Chat insights, Parent/Kid insights charts, and History & ledger screen. Permanent.
+@use '@carbon/styles/scss/spacing' as *;
+@use '@carbon/styles/scss/type' as *;
+
+// Parent-only Chat insights page (ADR 0030).
+.insights-page {
+  display: flex;
+  flex-direction: column;
+  gap: $spacing-05;
+  max-inline-size: 64rem;
+}
+
+.insights-subtitle {
+  margin-block-start: -$spacing-03;
+}
+
+.insights-notice {
+  max-inline-size: none;
+}
+
+.insights-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: $spacing-04;
+}
+
+.insights-range-switcher {
+  flex: 1 1 18rem;
+  max-inline-size: 26rem;
+}
+
+.insights-kid-select {
+  flex: 0 1 13rem;
+  min-inline-size: 10rem;
+}
+
+.insights-panel-body {
+  display: flex;
+  flex-direction: column;
+  gap: $spacing-05;
+}
+
+.insights-kpi-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(11rem, 1fr));
+  gap: $spacing-04;
+}
+
+.insights-kpi-tile {
+  display: flex;
+  flex-direction: column;
+  gap: $spacing-02;
+}
+
+.insights-kpi-label {
+  color: var(--cds-text-secondary);
+  font-size: 0.75rem;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+}
+
+.insights-kpi-value {
+  color: var(--cds-text-primary);
+  font-size: 2rem;
+  font-weight: 300;
+  line-height: 1.15;
+}
+
+.insights-kpi-sub {
+  color: var(--cds-text-secondary);
+  font-size: 0.75rem;
+}
+
+.insights-kid-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(15rem, 1fr));
+  gap: $spacing-04;
+}
+
+.insights-kid-card {
+  display: flex;
+  align-items: center;
+  gap: $spacing-04;
+  padding: $spacing-04;
+  border: 1px solid var(--cds-border-subtle-01);
+  background: var(--cds-layer-01);
+  color: inherit;
+  cursor: pointer;
+  font: inherit;
+  text-align: start;
+
+  &:hover {
+    background: var(--cds-layer-hover-01);
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--cds-focus);
+    outline-offset: -2px;
+  }
+}
+
+.insights-kid-card-selected {
+  border-color: var(--cds-border-interactive);
+  box-shadow: inset 3px 0 0 var(--cds-border-interactive);
+}
+
+.insights-kid-card-body {
+  display: flex;
+  flex-direction: column;
+  gap: $spacing-01;
+  min-inline-size: 0;
+}
+
+.insights-kid-card-name {
+  color: var(--cds-text-primary);
+  font-weight: 600;
+}
+
+.insights-empty-tile {
+  display: flex;
+  flex-direction: column;
+  gap: $spacing-03;
+}
+
+.insights-charts-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(19rem, 1fr));
+  gap: $spacing-04;
+}
+
+.insights-chart-tile {
+  display: flex;
+  flex-direction: column;
+  gap: $spacing-03;
+  min-inline-size: 0;
+}
+
+.insights-chart-wide {
+  grid-column: 1 / -1;
+}
+
+.insights-tile-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: $spacing-02 $spacing-04;
+
+  h2 {
+    margin: 0;
+    font-size: 1rem;
+    font-weight: 600;
+  }
+}
+
+.insights-chart {
+  inline-size: 100%;
+  min-inline-size: 0;
+}
+
+.insights-split-charts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr));
+  gap: $spacing-05;
+  align-items: start;
+}
+
+.insights-subhead {
+  margin: 0 0 $spacing-02;
+  color: var(--cds-text-secondary);
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+
+.insights-digest-tile {
+  display: flex;
+  flex-direction: column;
+  gap: $spacing-04;
+}
+
+.insights-digest-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: $spacing-04;
+
+  h2 {
+    margin: 0 0 $spacing-01;
+    font-size: 1rem;
+    font-weight: 600;
+  }
+}
+
+.insights-digest-body {
+  display: flex;
+  flex-direction: column;
+  gap: $spacing-03;
+}
+
+.insights-digest-heading {
+  margin: $spacing-02 0 0;
+  font-size: 0.9375rem;
+  font-weight: 600;
+}
+
+.insights-digest-paragraph {
+  margin: 0;
+  line-height: 1.5;
+}
+
+.insights-digest-list {
+  margin: 0;
+  padding-inline-start: $spacing-06;
+  line-height: 1.5;
+
+  li + li {
+    margin-block-start: $spacing-02;
+  }
+}
+
+.insights-log-section {
+  display: flex;
+  flex-direction: column;
+  gap: $spacing-04;
+}
+
+.insights-log-head {
+  display: flex;
+  flex-direction: column;
+  gap: $spacing-03;
+
+  h2 {
+    margin: 0;
+    font-size: 1.125rem;
+    font-weight: 600;
+  }
+}
+
+.insights-topic-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: $spacing-02;
+}
+
+.insights-topic-chip {
+  padding: $spacing-02 $spacing-04;
+  border: 1px solid var(--cds-border-strong-01);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--cds-text-primary);
+  cursor: pointer;
+  font: inherit;
+  font-size: 0.75rem;
+
+  &:hover {
+    background: var(--cds-layer-hover-01);
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--cds-focus);
+    outline-offset: 2px;
+  }
+}
+
+.insights-topic-chip-active {
+  border-color: var(--cds-border-interactive);
+  background: var(--cds-background-selected);
+  font-weight: 600;
+}
+
+.insights-log-list {
+  display: flex;
+  flex-direction: column;
+  gap: $spacing-03;
+}
+
+.insights-log-card {
+  display: flex;
+  flex-direction: column;
+  gap: $spacing-03;
+}
+
+.insights-log-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: $spacing-02 $spacing-03;
+}
+
+.insights-log-kid {
+  font-weight: 600;
+}
+
+.insights-log-prompt {
+  margin: 0;
+  font-size: 0.9375rem;
+  line-height: 1.45;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.insights-log-actions {
+  display: flex;
+  align-items: center;
+}
+
+.insights-log-reply {
+  display: flex;
+  flex-direction: column;
+  gap: $spacing-02;
+  padding-block-start: $spacing-03;
+  border-block-start: 1px solid var(--cds-border-subtle-01);
+}
+
+.insights-log-reply-label {
+  margin: 0;
+  color: var(--cds-text-secondary);
+  font-size: 0.75rem;
+  font-weight: 600;
+  text-transform: uppercase;
+}
+
+.insights-log-reply-text {
+  margin: 0;
+  font-size: 0.875rem;
+  line-height: 1.5;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.insights-footer {
+  display: flex;
+  justify-content: flex-end;
+  padding-block-start: $spacing-03;
+}
+
+// Higher specificity than Carbon's `.cds--tab-content` so contained tab panels stay transparent
+// and only explicit tiles (such as the top KPI summary cards) carry the layer-01 fill.
+.insights-page .cds--tab-content.insights-tab-panel {
+  padding-inline: 0;
+  background: transparent;
+}
+
+.back-button {
+  display: inline-flex;
+  align-items: center;
+  gap: $spacing-02;
+}
+
+.insights-back-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: $spacing-03;
+
+  h1 {
+    margin: 0;
+  }
+}
+
+.insights-motivation-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr));
+  gap: $spacing-04;
+}
+
+.insights-metric-switcher {
+  inline-size: auto;
+  min-inline-size: 9.5rem;
+}
+
+.modal-chip-group {
+  margin-block-end: $spacing-05;
+}
+
+// Parent History & ledger screen (ParentHistory.tsx).
+.history-page {
+  display: flex;
+  flex-direction: column;
+  gap: $spacing-05;
+}
+
+.history-filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: $spacing-04;
+}
+
+.history-filter-selects {
+  display: flex;
+  flex-wrap: wrap;
+  gap: $spacing-03;
+}
+
+.history-select {
+  min-inline-size: 9.5rem;
+}
+
+.history-search {
+  flex: 1 1 16rem;
+  min-inline-size: 0;
+}
+
+.history-tab-panel {
+  padding: $spacing-05 0 0;
+}
+
+.history-summary-grid {
+  margin-block-end: $spacing-05;
+}
+
+.history-meta-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: $spacing-03;
+}
+
+.history-card-person {
+  display: flex;
+  align-items: center;
+  gap: $spacing-03;
+  margin-block-end: $spacing-04;
+}
+
+.history-card-person-text {
+  display: flex;
+  flex-direction: column;
+  gap: $spacing-01;
+  min-inline-size: 0;
+}
+
+.history-card-person-name {
+  @include font-weight('semibold');
+}

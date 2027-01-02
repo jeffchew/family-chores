@@ -41,7 +41,7 @@ import { formatDollars } from '../../lib/format';
 import { usePolling } from '../../hooks/useStaleRefresh';
 import { AdjustMoneyModal } from './AdjustMoneyModal';
 import { GiftTimeVaultModal } from '../investments/GiftTimeVaultModal';
-import { HomeCard } from './homeCards';
+import { HomeCard } from '../../components/homeCards';
 import { AdjustApproveModal, BatchApproveModal, RejectModal } from './ParentHomeModals';
 import {
   ALL_KIDS_SELECTION,

@@ -73,7 +73,7 @@ vi.mock('../../src/web/views/home/ParentHome', async () => {
     KidHome: () => null,
   };
 });
-vi.mock('../../src/web/views/home/KidScreens', async () => {
+vi.mock('../../src/web/KidScreens', async () => {
   const { useAppRefresh } = await import('../../src/web/hooks/useStaleRefresh');
   return {
     KidScreens: (p: {

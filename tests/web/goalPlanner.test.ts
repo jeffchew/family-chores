@@ -1,20 +1,15 @@
-// Unit tests for the savings goal planner and its web mirror (ADR 0041 sections 2 to 4 and 8).
+// Unit tests for the shared savings goal planner (ADR 0041 sections 2 to 4 and 8).
 // Permanent.
 //
 // Why this exists: the forecast is the number a kid plans their savings around, so every case the
 // ADR names is pinned to the cent here: a goal already met, a date in the past, no history, a plan
 // the week cannot afford, a vault that pays out after the target date, the $500 interest cap, the
-// 3-year horizon and a reward whose price changes. The same fixtures also run through the web
-// copy, and the two files are compared as text, so the Worker and the browser cannot drift.
+// 3-year horizon and a reward whose price changes. Both the Worker and browser import the single
+// canonical module in `src/shared/goalPlanner.ts`.
 //
 // "Today" in every fixture is Wednesday 2027-01-06, so the first Monday is day 5 (2027-01-11).
 import { describe, expect, it } from 'vitest';
-import * as web from '../../src/web/lib/goalPlanner';
-import * as worker from '../../src/worker/domain/goalPlanner';
-import webSource from '../../src/web/lib/goalPlanner.ts?raw';
-import workerSource from '../../src/worker/domain/goalPlanner.ts?raw';
-
-const {
+import {
   PLANNER_HORIZON_DAYS,
   addDaysYmd,
   classifyStatus,
@@ -25,9 +20,13 @@ const {
   forecastGoal,
   isRewardReadyToBuy,
   projectPlan,
-} = worker;
-type Input = worker.PlannerInput;
-type Plan = worker.PlannerPlan;
+  type PlannerInput,
+  type PlannerPlan,
+  type PlannerVault,
+} from '../../src/shared/goalPlanner';
+
+type Input = PlannerInput;
+type Plan = PlannerPlan;
 
 const TODAY = '2027-01-06';
 
@@ -572,84 +571,9 @@ describe('extra nudge', () => {
     expect(findExtraNudge(input({ targetDate: '2027-01-08' }), 0, 100_000)).toBeNull();
     expect(findExtraNudge(input({ targetDate: '2026-12-01' }), 500, 100_000)).toBeNull();
   });
-
-  it('gives the same answer in the web copy', () => {
-    for (const available of [0, 199, 399, 400, 10_000]) {
-      expect(web.findExtraNudge(base, 200, available)).toEqual(
-        worker.findExtraNudge(base, 200, available),
-      );
-    }
-    expect(web.EXTRA_NUDGE_CENTS).toEqual(worker.EXTRA_NUDGE_CENTS);
-  });
 });
 
-describe('the web copy', () => {
-  const fixtures: { input: Input; plan: Plan }[] = [
-    { input: input(), plan: plan({ savingsCents: 1000 }) },
-    {
-      input: input({ targetCents: 3040, incomeCents: 1000, slowIncomeCents: 500 }),
-      plan: plan({ vaultCents: 1000 }),
-    },
-    {
-      input: input({
-        savingsCents: 500,
-        targetCents: 3000,
-        targetDate: '2027-03-01',
-        incomeCents: 0,
-        slowIncomeCents: 0,
-        vaults: [vault('2027-04-01', 2000, 2700)],
-      }),
-      plan: plan(),
-    },
-    {
-      input: input({ savingsCents: 100_000, targetCents: 110_000, incomeCents: 0 }),
-      plan: plan(),
-    },
-    {
-      input: input({ targetCents: 1_000_000, incomeCents: 5000, activeWeeks: 2 }),
-      plan: plan({ vaultCents: 5000, vaultTermDays: 90, savingsCents: 300, extraChoresPerWeek: 3 }),
-    },
-    {
-      input: input({ targetDate: '2026-12-01', savingsCents: 20 }),
-      plan: plan({ savingsCents: 75 }),
-    },
-    { input: input({ savingsCents: 9000 }), plan: plan() },
-  ];
-
-  it('gives the same forecast, pace and projections as the Worker copy', () => {
-    for (const fixture of fixtures) {
-      expect(web.forecastGoal(fixture.input, fixture.plan)).toEqual(
-        worker.forecastGoal(fixture.input, fixture.plan),
-      );
-      expect(web.findWeeklyPace(fixture.input)).toBe(worker.findWeeklyPace(fixture.input));
-      expect(web.projectPlan(fixture.input, fixture.plan, false, 100)).toEqual(
-        worker.projectPlan(fixture.input, fixture.plan, false, 100),
-      );
-    }
-  });
-
-  it('shares the same constants, date helpers and small functions', () => {
-    expect(web.PLANNER_HORIZON_DAYS).toBe(worker.PLANNER_HORIZON_DAYS);
-    expect(web.LOW_CONFIDENCE_WEEKS).toBe(worker.LOW_CONFIDENCE_WEEKS);
-    expect(web.AHEAD_DAYS).toBe(worker.AHEAD_DAYS);
-    expect(web.addDaysYmd('2028-02-28', 1)).toBe(worker.addDaysYmd('2028-02-28', 1));
-    expect(web.daysBetweenYmd(TODAY, '2027-02-08')).toBe(33);
-    expect(web.isRewardReadyToBuy(300, 700, 1000)).toBe(true);
-    expect(web.classifyStatus(0, 5000, '2027-01-26', '2027-02-01')).toBe('on_track');
-  });
-
-  it('is the same code as the Worker copy, below the opening comment', () => {
-    const code = (source: string) => source.slice(source.indexOf('import {'));
-    expect(code(webSource)).toBe(code(workerSource));
-    expect(code(webSource).length).toBeGreaterThan(1000);
-  });
-});
-
-function vault(
-  maturesOn: string,
-  principalCents: number,
-  payoutCents: number,
-): worker.PlannerVault {
+function vault(maturesOn: string, principalCents: number, payoutCents: number): PlannerVault {
   return { maturesOn, principalCents, payoutCents };
 }
 

@@ -49,7 +49,7 @@ vi.mock('../../../src/web/views/investments/Investments', () => ({
   ),
 }));
 
-import { KidScreens, type KidView } from '../../../src/web/views/home/KidScreens';
+import { KidScreens, type KidView } from '../../../src/web/KidScreens';
 
 const me = { id: 3, displayName: 'Maya', role: 'kid' } as unknown as Me;
 

@@ -7,7 +7,7 @@
 //
 // The module keeps one shared AudioContext, so every test loads a fresh copy of it.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { LEGACY_SOUND_MAP } from '../../src/web/lib/legacySounds';
+import { LEGACY_SOUND_MAP } from '../../src/shared/legacySounds';
 
 type SoundsModule = typeof import('../../src/web/lib/sounds');
 

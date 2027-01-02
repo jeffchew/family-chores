@@ -4,7 +4,7 @@
 //   1. The person types their email. We email a 6-digit code (only if they are registered)
 //      and ALWAYS answer the same way, so nobody can use this screen to find out who is registered.
 //   2. They type the code. If it is right, we create a session and set a cookie.
-// Routes stay thin: all SQL is in src/worker/repositories, all crypto in src/worker/crypto.ts.
+// Routes stay thin: all SQL is in src/worker/repositories, all crypto in src/worker/services/crypto.ts.
 import { Hono } from 'hono';
 import { setCookie } from 'hono/cookie';
 import type { AppContext } from '../bindings';
