@@ -8,7 +8,7 @@ import { useEffect, type ComponentProps } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ChatCustomElement } from '@carbon/ai-chat';
 import { ApiError, type ChatTurn, type Me } from '../../src/web/api';
-import { SAVINGS_EXPLAINER_PROMPT } from '../../src/web/savings';
+import { SAVINGS_EXPLAINER_PROMPT } from '../../src/web/lib/savings';
 
 type ChatProps = ComponentProps<typeof ChatCustomElement>;
 

@@ -7,14 +7,14 @@
 // requireRole('parent'), so a kid or an anonymous caller never reaches it (ADR 0003).
 import { Hono } from 'hono';
 import type { AppContext } from '../bindings';
-import { parseAdjustmentCategory, type AdjustmentCategory } from '../categories';
-import { notifyMoneyAdjusted, runPushInBackground } from '../notify';
-import { silentPushSender, type PushSender } from '../push';
+import { parseAdjustmentCategory, type AdjustmentCategory } from '../domain/categories';
+import { notifyMoneyAdjusted, runPushInBackground } from '../services/notify';
+import { silentPushSender, type PushSender } from '../services/push';
 import { adjustKidMoney } from '../repositories/adjustments';
 import { cancelBonusRequest } from '../repositories/bonusRequests';
 import { findActiveKidIds } from '../repositories/users';
 import { asObject, isIntBetween, MAX_VALUE_CENTS, parseId } from './adminChores';
-import { parseBonusRequestBody, submitBonusRequest } from './bonusRequestInput';
+import { parseBonusRequestBody, submitBonusRequest } from './validation/bonusRequestInput';
 
 // The longest reason and note a parent can write. A reason is a short phrase; a note a few lines.
 const MAX_REASON = 100;

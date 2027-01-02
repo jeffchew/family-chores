@@ -46,20 +46,20 @@ import {
   type HouseholdProfileSummary,
   type Me,
 } from './api';
-import { DemoBanner } from './DemoBanner';
-import { setHouseholdTimeZone } from './format';
-import { clearReads } from './offlineStore';
-import { clearRefusals, syncQueue } from './offlineSync';
-import { cleanupPushOnSignOut, startPushSession } from './push';
-import { ProfileMenu, type ThemeSettingType } from './ProfileMenu';
+import { DemoBanner } from './components/DemoBanner';
+import { setHouseholdTimeZone } from './lib/format';
+import { clearReads } from './offline/offlineStore';
+import { clearRefusals, syncQueue } from './offline/offlineSync';
+import { cleanupPushOnSignOut, startPushSession } from './lib/push';
+import { ProfileMenu, type ThemeSettingType } from './components/ProfileMenu';
 import { SignIn } from './views/SignIn';
-import type { ApiStatus } from './views/AppSettings';
-import { KidScreens, type KidView } from './views/KidScreens';
-import { ParentHome } from './views/Home';
-import { UpdatePrompt } from './UpdatePrompt';
-import { LazyViewErrorBoundary } from './AppErrorBoundary';
-import { isBusyEditing, STALE_AFTER_MS, triggerAppRefresh } from './useStaleRefresh';
-import { useActiveKids, type PreviewKid } from './views/ViewAsKid';
+import type { ApiStatus } from './views/settings/AppSettings';
+import { KidScreens, type KidView } from './views/home/KidScreens';
+import { ParentHome } from './views/home/ParentHome';
+import { UpdatePrompt } from './components/UpdatePrompt';
+import { LazyViewErrorBoundary } from './components/AppErrorBoundary';
+import { isBusyEditing, STALE_AFTER_MS, triggerAppRefresh } from './hooks/useStaleRefresh';
+import { useActiveKids, type PreviewKid } from './views/people/ViewAsKid';
 
 // Lazy-loaded so `@carbon/ai-chat` and `@carbon/web-components` only load when opened.
 const AssistantModal = lazy(() =>
@@ -68,31 +68,33 @@ const AssistantModal = lazy(() =>
 
 // Lazy-loaded so `echarts` and `@carbon/echarts-theme` only load when Insights is opened (ADR 0031).
 const ParentInsights = lazy(() =>
-  import('./views/ParentInsights').then((m) => ({ default: m.ParentInsights })),
+  import('./views/insights/ParentInsights').then((m) => ({ default: m.ParentInsights })),
 );
 const KidInsights = lazy(() =>
-  import('./views/KidInsights').then((m) => ({ default: m.KidInsights })),
+  import('./views/insights/KidInsights').then((m) => ({ default: m.KidInsights })),
 );
 
 // Lazy-loaded secondary screens so the initial boot bundle and precache stay small while
 // keeping SignIn, ParentHome, and KidScreens (Home/Chores/Shop) immediately available offline.
 const AppSettings = lazy(() =>
-  import('./views/AppSettings').then((m) => ({ default: m.AppSettings })),
+  import('./views/settings/AppSettings').then((m) => ({ default: m.AppSettings })),
 );
 const MySettings = lazy(() =>
-  import('./views/MySettings').then((m) => ({ default: m.MySettings })),
+  import('./views/settings/MySettings').then((m) => ({ default: m.MySettings })),
 );
-const People = lazy(() => import('./views/People').then((m) => ({ default: m.People })));
-const Chores = lazy(() => import('./views/Chores').then((m) => ({ default: m.Chores })));
+const People = lazy(() => import('./views/people/People').then((m) => ({ default: m.People })));
+const Chores = lazy(() => import('./views/chores/Chores').then((m) => ({ default: m.Chores })));
 const ChallengesAndBadges = lazy(() =>
-  import('./views/ChallengesAndBadges').then((m) => ({ default: m.ChallengesAndBadges })),
+  import('./views/achievements/ChallengesAndBadges').then((m) => ({
+    default: m.ChallengesAndBadges,
+  })),
 );
-const Rewards = lazy(() => import('./views/Rewards').then((m) => ({ default: m.Rewards })));
+const Rewards = lazy(() => import('./views/rewards/Rewards').then((m) => ({ default: m.Rewards })));
 const ParentHistory = lazy(() =>
-  import('./views/ParentHistory').then((m) => ({ default: m.ParentHistory })),
+  import('./views/home/ParentHistory').then((m) => ({ default: m.ParentHistory })),
 );
 const KidProfile = lazy(() =>
-  import('./views/KidProfile').then((m) => ({ default: m.KidProfile })),
+  import('./views/achievements/KidProfile').then((m) => ({ default: m.KidProfile })),
 );
 
 /** Shown when the online-only assistant is opened while offline. */
@@ -221,6 +223,7 @@ export function App() {
   // Active kid profile showcase (ADR 0046), or null when closed.
   const [profileKidId, setProfileKidId] = useState<number | null>(null);
   const [profileRefreshNonce, setProfileRefreshNonce] = useState(0);
+  const [peopleRefreshNonce, setPeopleRefreshNonce] = useState(0);
   const [householdProfiles, setHouseholdProfiles] = useState<HouseholdProfileSummary[]>([]);
   // Offline state (spec section 6). `offline` follows the browser's own connection flag, and
   // `fromCache` is true while the screen is showing answers saved on this device. Either one
@@ -231,9 +234,9 @@ export function App() {
   // light is g10, dark is g100, and system follows the phone and updates when it changes.
   const [themeSetting, setThemeSetting] = useState<ThemeSettingType>(loadThemeSetting);
   const theme = useThemeSetting(themeSetting, 'g10/g100', false);
-  // The kids a parent can preview, read again on every page change so a picture a parent just set
-  // in Manage people shows up in the profile menu.
-  const kids = useActiveKids(me?.role === 'parent', page);
+  // The kids a parent can preview. Loaded when signed in as a parent and refreshed when Manage
+  // people changes a person or picture, rather than refetching on every parent page switch.
+  const kids = useActiveKids(me?.role === 'parent', `${me?.id ?? 'none'}:${peopleRefreshNonce}`);
 
   // Active household kid profile summaries for ProfileMenu sibling links and the profile switcher
   // (ADR 0046). Refreshes when signing in, changing pages, or saving profile customizations.
@@ -916,7 +919,11 @@ export function App() {
                       onBack={() => openPage('home')}
                     >
                       <Suspense fallback={<InlineLoading description="Loading people" />}>
-                        <People meId={me.id} isDemo={Boolean(me.isDemo)} />
+                        <People
+                          meId={me.id}
+                          isDemo={Boolean(me.isDemo)}
+                          onPeopleChanged={() => setPeopleRefreshNonce((n) => n + 1)}
+                        />
                       </Suspense>
                     </LazyViewErrorBoundary>
                   ) : page === 'appSettings' ? (

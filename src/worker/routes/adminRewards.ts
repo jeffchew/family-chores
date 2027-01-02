@@ -9,12 +9,12 @@
 // chore routes so both areas follow the same rules.
 import { Hono } from 'hono';
 // Pure data shared with the web sound catalog (no DOM globals), so the two lists cannot drift.
-import { LEGACY_SOUND_MAP } from '../../web/legacySounds';
+import { LEGACY_SOUND_MAP } from '../../web/lib/legacySounds';
 import type { AppContext } from '../bindings';
-import { isDemoMode } from '../demo';
-import { MAX_GOAL_CENTS } from '../goals';
+import { isDemoMode } from '../services/demo';
+import { MAX_GOAL_CENTS } from '../domain/goals';
 import { nowSeconds } from '../middleware';
-import { silentPushSender, type PushSender } from '../push';
+import { silentPushSender, type PushSender } from '../services/push';
 import { activeRewardExists, deleteRewardImage } from '../repositories/rewardImages';
 import {
   archiveReward,
@@ -38,9 +38,14 @@ import {
   MAX_TITLE,
   parseId,
 } from './adminChores';
-import { saveUploadedRewardImage, sendRewardImage } from './avatarInput';
-import { buyReward, kidShopPayload, parseRewardBuyBody, resolveShopDate } from './redemptionInput';
-import { parseTransferBody, sendTransfer } from './transferInput';
+import { saveUploadedRewardImage, sendRewardImage } from './validation/avatarInput';
+import {
+  buyReward,
+  kidShopPayload,
+  parseRewardBuyBody,
+  resolveShopDate,
+} from './validation/redemptionInput';
+import { parseTransferBody, sendTransfer } from './validation/transferInput';
 
 // Largest reward price ($10,000.00), matching MAX_GOAL_CENTS so big-ticket savings goals work.
 export const MAX_REWARD_PRICE_CENTS = MAX_GOAL_CENTS;

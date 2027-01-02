@@ -8,8 +8,8 @@
 // verifies the signature and streams the APK from the private GitHub Release (`GITHUB_REPO`).
 import { Hono } from 'hono';
 import type { AppContext } from '../bindings';
-import { hmacHex, timingSafeEqual } from '../crypto';
-import type { Mailer } from '../mailer';
+import { hmacHex, timingSafeEqual } from '../services/crypto';
+import type { Mailer } from '../services/mailer';
 import { nowSeconds } from '../middleware';
 
 const GITHUB_REPO_RE = /^[A-Za-z0-9._-]+\/[A-Za-z0-9._-]+$/;

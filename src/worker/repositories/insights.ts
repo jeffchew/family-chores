@@ -5,11 +5,11 @@
 // indexes (`point_ledger_kid_created`, `chore_submissions_kid_submitted`,
 // `reward_redemptions_kid_requested`, `adjustments_kid_created`) with strict row caps so neither
 // view can trigger a table scan or exceed the $0/month D1 free-tier budget (ADR 0002).
-import { toAdjustmentCategory, toChoreCategory, type ChoreCategory } from '../categories';
-import type { GoalConfidence, GoalStatus as GoalForecastStatus } from '../goalPlanner';
-import { INVESTMENT_TERM_PRESETS, isInvestmentPrincipalRefType } from '../investments';
-import { localDate } from '../recurrence';
-import { isSavingsPointTransferRefType } from '../savings';
+import { toAdjustmentCategory, toChoreCategory, type ChoreCategory } from '../domain/categories';
+import type { GoalConfidence, GoalStatus as GoalForecastStatus } from '../domain/goalPlanner';
+import { INVESTMENT_TERM_PRESETS, isInvestmentPrincipalRefType } from '../domain/investments';
+import { localDate } from '../domain/recurrence';
+import { isSavingsPointTransferRefType } from '../domain/savings';
 import { nyDayStartEpoch } from './chatQueries';
 import { getGoalsForKids, type GoalKind, type GoalPurchase } from './goals';
 import { getInvestingTotalsByKid, type InvestmentStatus } from './investments';

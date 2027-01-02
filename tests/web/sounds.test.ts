@@ -7,9 +7,9 @@
 //
 // The module keeps one shared AudioContext, so every test loads a fresh copy of it.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { LEGACY_SOUND_MAP } from '../../src/web/legacySounds';
+import { LEGACY_SOUND_MAP } from '../../src/web/lib/legacySounds';
 
-type SoundsModule = typeof import('../../src/web/sounds');
+type SoundsModule = typeof import('../../src/web/lib/sounds');
 
 interface FakeOscillator {
   type: string;
@@ -82,12 +82,21 @@ class FakeAudioContext {
   }
 }
 
-// A fake `new Audio(url).play()` that records the URLs and can be told to refuse.
+// A fake `new Audio(url).play()` that records the URLs, pause calls, and can be told to refuse.
 const audioUrls: string[] = [];
+const audioInstances: FakeAudio[] = [];
 let playRejects = false;
 class FakeAudio {
+  url: string;
+  currentTime = 1;
+  pauseCalls = 0;
   constructor(url: string) {
+    this.url = url;
     audioUrls.push(url);
+    audioInstances.push(this);
+  }
+  pause(): void {
+    this.pauseCalls += 1;
   }
   play(): Promise<void> {
     return playRejects ? Promise.reject(new Error('autoplay blocked')) : Promise.resolve();
@@ -101,7 +110,7 @@ const NOTES = { coin: 3, treasure: 5, fanfare: 6, celebrate: 6 } as const;
 async function loadSounds(files?: string[]): Promise<SoundsModule> {
   vi.resetModules();
   if (files) vi.stubGlobal('__CUSTOM_SOUND_FILES__', files);
-  return import('../../src/web/sounds');
+  return import('../../src/web/lib/sounds');
 }
 
 /** Lets the rejected `play()` promise and its `.catch` run. */
@@ -250,6 +259,18 @@ describe('playSound', () => {
     await flush();
     expect(audioUrls).toEqual(['/sounds/coin.mp3']);
     expect(allNotes()).toHaveLength(0);
+  });
+
+  it('stops and rewinds the previous MP3 before playing the next sound', async () => {
+    audioInstances.length = 0;
+    const { playSound } = await loadSounds(['coin.mp3', 'treasure.mp3']);
+    playSound('coin');
+    playSound('treasure');
+    await flush();
+    expect(audioInstances).toHaveLength(2);
+    expect(audioInstances[0]!.pauseCalls).toBe(1);
+    expect(audioInstances[0]!.currentTime).toBe(0);
+    expect(audioInstances[1]!.pauseCalls).toBe(0);
   });
 
   it('falls back to the chime when the browser refuses the MP3', async () => {

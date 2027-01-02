@@ -196,7 +196,7 @@ Guardrails:
 
 | View | Carbon components |
 |---|---|
-| App shell | Carbon UI Shell (ADR 0025): `Header` with the app name and, at the right, a round profile button (`ProfileMenu.tsx`, a Carbon `Popover`; `Avatar.tsx` draws the picture or the initials). The menu holds the person, the theme switcher (ADR 0015), My settings, Sign out and, for parents only after a divider, "View as <kid>" links (a preview that shows what the kid sees and allows every kid action, ADR 0022). The `SideNav` is for parents only: a drawer that slides over the content, so the page keeps the full width on a phone. It holds Home, Manage chores, Manage rewards, Manage people and App settings. A kid gets no side nav, hamburger or content margin. My settings (`views/MySettings.tsx`) splits Profile image, Notifications (APK only, ADR 0028) and My devices into a Carbon `ContentSwitcher`; the crop dialog is `views/AvatarCropModal.tsx` (`react-easy-crop`, ADR 0026); Manage people (`views/People.tsx`) lets a parent set a kid's picture; App settings (`views/AppSettings.tsx`) holds the family switches and the "API online" tag. A kid's screens (Home, Chores, Rewards) are switches in a Carbon `ContentSwitcher` (`views/KidScreens.tsx`), also used for the preview, where a banner above it reads "Viewing as <name>" with an Exit button. Home (`views/Home.tsx`, ADR 0016) is the landing screen for both roles (ADRs 0016, 0017 and 0018): `GET /api/me/home`, `GET /api/admin/kids/:id/home` and `GET /api/admin/home` read it. A parent approves or rejects chores and reward requests on its cards through the decision routes (there is no Review screen). A kid sees a paged 30-day history there (ADR 0018) that merges chores, reward requests, adjustments (ADR 0020) and transfers (ADR 0021); there is no Dismiss. A kid also gets a Send money button beside the balance (`views/SendMoneyModal.tsx`, also shown in a parent's preview, which uses the `/api/admin/kids/:id/...` twin routes). Parents get Add money and Deduct money icon buttons beside the balance (`views/AdjustMoneyModal.tsx`). The Investments tab (`views/Investments.tsx`) shows Savings, Time Vaults, and the Goal pane (`views/GoalPane.tsx`) in a `ContentSwitcher`; goals are set and edited through `views/GoalSetDialog.tsx` (ADR 0041). The bottom tab pattern for kids may come later |
+| App shell | Carbon UI Shell (ADR 0025): `Header` with the app name and, at the right, a round profile button (`ProfileMenu.tsx`, a Carbon `Popover`; `Avatar.tsx` draws the picture or the initials). The menu holds the person, the theme switcher (ADR 0015), My settings, Sign out and, for parents only after a divider, "View as <kid>" links (a preview that shows what the kid sees and allows every kid action, ADR 0022). The `SideNav` is for parents only: a drawer that slides over the content, so the page keeps the full width on a phone. It holds Home, Manage chores, Manage rewards, Manage people and App settings. A kid gets no side nav, hamburger or content margin. My settings (`views/MySettings.tsx`) splits Profile image, Notifications (APK only, ADR 0028) and My devices into a Carbon `ContentSwitcher`; the crop dialog is `views/AvatarCropModal.tsx` (`react-easy-crop`, ADR 0026); Manage people (`views/People.tsx`) lets a parent set a kid's picture; App settings (`views/AppSettings.tsx`) holds the family switches and the "API online" tag. A kid's screens (Home, Chores, Rewards) are switches in a Carbon `ContentSwitcher` (`views/KidScreens.tsx`), also used for the preview, where a banner above it reads "Viewing as <name>" with an Exit button. Home (`views/KidHome.tsx` for a kid and `views/ParentHome.tsx` for a parent, sharing the card in `views/homeCards.tsx`, ADR 0016) is the landing screen for both roles (ADRs 0016, 0017 and 0018): `GET /api/me/home`, `GET /api/admin/kids/:id/home` and `GET /api/admin/home` read it. A parent approves or rejects chores and reward requests on its cards through the decision routes (there is no Review screen). A kid sees a paged 30-day history there (ADR 0018) that merges chores, reward requests, adjustments (ADR 0020) and transfers (ADR 0021); there is no Dismiss. A kid also gets a Send money button beside the balance (`views/SendMoneyModal.tsx`, also shown in a parent's preview, which uses the `/api/admin/kids/:id/...` twin routes). Parents get Add money and Deduct money icon buttons beside the balance (`views/AdjustMoneyModal.tsx`). The Investments tab (`views/Investments.tsx`) shows Savings, Time Vaults, and the Goal pane (`views/GoalPane.tsx`) in a `ContentSwitcher`; goals are set and edited through `views/GoalSetDialog.tsx` (ADR 0041). The bottom tab pattern for kids may come later |
 | Sign-in | `Form`, `TextInput`, `Button`, `InlineNotification`, `InlineLoading` |
 | People and devices | `Toggle`, `Select`, `Tag`, `StructuredList` |
 | Kid dashboard | `Tile`, `ClickableTile`, `Tag`, `ProgressBar`, `Button` |
@@ -248,25 +248,20 @@ Candidates held back until they earn their place: `knip` for unused files and ex
 ```text
 docs/
   spec.md  architecture.md  roadmap.md  runbook.md  android-app.md  adr/
-src/web/      # React + Carbon app
-  api.ts         # fetch helper and API types (one place for JSON, errors, same-origin cookie)
-  push.ts        # Capacitor Android push bridge (permission, channel, FCM token sync, tap handling)
-  views/         # SignIn, MyDevices, MyChores (kids), People and Chores (parents), AssignForm, DeviceList
-  format.ts      # cents, cadence and date display helpers
-  goalPlanner.ts # Savings goal forecast, identical to the Worker copy below (ADR 0041); change both together
-src/worker/   # Hono API, repositories, recurrence engine
-  routes/        # HTTP handlers (auth.ts sign-in, me.ts own data and devices, admin.ts and adminChores.ts parents only)
-  middleware.ts  # requireSameOrigin, requireSession (rolling expiry), requireRole
-  repositories/  # The only place SQL lives (users, sessions, push_tokens, login challenges, chores, rewards, transfers, adjustments)
-  crypto.ts      # Random codes, SHA-256, HMAC, constant-time compare
-  actor.ts       # Who is calling: user id, role (parent or kid)
-  recurrence.ts  # Pure recurrence engine: occurrencesFor, isExpired, localDate, parseCadence (no DB, injected clock)
-  goalPlanner.ts # Pure savings goal forecast: forecastGoal, projectPlan, findWeeklyPace (no DB, no clock, ADR 0041)
-  mailer.ts      # Mailer interface; real sender arrives with the send_email binding
-  push.ts        # PushSender interface and FCM HTTP v1 sender (Web Crypto RS256 OAuth2 token)
-  notify.ts      # Household push notification messages and waitUntil dispatch (ADR 0028)
+src/web/      # React + Carbon app (main.tsx, App.tsx, styles.scss, api.ts barrel)
+  api/           # Domain-split fetch client and API response types (client, core, chat, insights, savings, achievements, goals, profiles)
+  components/    # Shared UI components (Card, Avatar, IconBadge, EChart, ProfileMenu, ComposeNoteModal, DayNavigator, etc.)
+  hooks/         # Shared React hooks (useCalendarPendingMarks, useClientIds, useStaleRefresh)
+  offline/       # IndexedDB read cache, offline write queue, sync replay, and SW recovery (ADR 0023)
+  lib/           # Pure helpers and device bridges (format, icons, categories, sounds, goalPlanner, investments, savings, push)
+  views/         # Feature-grouped screens (home/, chores/, rewards/, investments/, goals/, achievements/, insights/, people/, settings/, plus SignIn & AssistantModal)
+src/worker/   # Hono API, repositories, domain logic, and services (index.ts, bindings.ts, middleware.ts, actor.ts)
+  routes/        # HTTP handlers (auth, me, admin*, chat, goalRoutes, profiles, diagnostics) plus validation/ input parsers
+  repositories/  # The only place SQL lives (users, sessions, push_tokens, login challenges, chores, rewards, transfers, adjustments, etc.)
+  domain/        # Pure business logic (recurrence, goalPlanner, goals, goalNudge, achievements, investments, savings, choreTiers, categories, profiles)
+  services/      # External & infra integrations (crypto, demo, deviceLabel, gemini, mailer, notify, push)
 migrations/   # D1 SQL migrations (additive only)
-tests/        # Vitest tests, run inside the Workers runtime against a local D1 (vitest.config.ts)
+tests/        # Vitest suites organized by target: worker/ (auth, chores, rewards, money, goals, achievements, insights, system), web/, ui/ (mirroring src/web/views + components), and scripts/
 e2e/          # Playwright browser tests and axe-core checks against the built Worker and an isolated local D1 (playwright.config.ts)
 scripts/      # Permanent build, deploy, backup, usage, local seed, E2E server and repo-check scripts (see the header comment in each)
 .husky/       # Git hooks

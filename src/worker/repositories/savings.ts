@@ -4,7 +4,7 @@
 // sibling isolation by scoping every query with kid_id. Every money movement executes inside one
 // atomic db.batch() with UNIQUE idempotency keys and recomputes users.balance_cents (I1) and
 // users.savings_cents (I7) directly from their append-only ledgers (ADR 0005, ADR 0035).
-import { localDate } from '../recurrence';
+import { localDate } from '../domain/recurrence';
 import {
   evaluateSavingsInterest,
   MAX_AUTO_SAVE_KEEP_CENTS,
@@ -24,7 +24,7 @@ import {
   type SavingsInterestEvaluation,
   type SavingsLedgerEvent,
   type SavingsLedgerType,
-} from '../savings';
+} from '../domain/savings';
 
 // Hard per-page cap on savings_ledger scans. Fast path fetches MAX_SAVINGS_LEDGER_SCAN + 1 rows;
 // if a kid exceeds 2,000 rows, we switch to a cutoff-based SQL opening balance + keyset pagination

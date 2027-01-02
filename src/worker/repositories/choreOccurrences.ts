@@ -7,10 +7,10 @@
 // the first time a kid's chores are read, refreshKidOccurrences brings that kid's table up to
 // date: it creates what the recurrence engine says should exist now, and expires what ran out
 // of time. Running it again straight away changes nothing, so it is safe to call on every read.
-import { toChoreCategory, type ChoreCategory } from '../categories';
-import { parseStoredChoreTiers, type ChoreTier } from '../choreTiers';
+import { toChoreCategory, type ChoreCategory } from '../domain/categories';
+import { parseStoredChoreTiers, type ChoreTier } from '../domain/choreTiers';
 import { listActiveKidAssignmentsForRefresh } from './choreAssignments';
-import { localDate, occurrencesForDate, periodKeysForDay } from '../recurrence';
+import { localDate, occurrencesForDate, periodKeysForDay } from '../domain/recurrence';
 
 /**
  * Brings one kid's occurrences up to date for the given moment.

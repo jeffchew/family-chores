@@ -16,7 +16,7 @@
 //   the same batch, with the one shared expression in reserved.ts.
 // - I3: a request needs balance - reserved >= price, checked inside the INSERT so two quick taps
 //   cannot both pass.
-import { localDate } from '../recurrence';
+import { localDate } from '../domain/recurrence';
 import { recomputeReservedSql } from './reserved';
 
 // Why a request did not go through, so the route can answer with the right status and message.

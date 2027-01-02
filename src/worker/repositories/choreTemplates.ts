@@ -3,9 +3,9 @@
 // Why a repository: ADR 0003 requires all SQL to live in src/worker/repositories, so routes
 // never touch the database directly. An ESLint rule enforces this.
 
-import { isStreakTheme, type MonthlyTargetWeeks, type StreakTheme } from '../achievements';
-import { toChoreCategory, type ChoreCategory } from '../categories';
-import { parseStoredChoreTiers, serializeChoreTiers, type ChoreTier } from '../choreTiers';
+import { isStreakTheme, type MonthlyTargetWeeks, type StreakTheme } from '../domain/achievements';
+import { toChoreCategory, type ChoreCategory } from '../domain/categories';
+import { parseStoredChoreTiers, serializeChoreTiers, type ChoreTier } from '../domain/choreTiers';
 
 // A template as the API shows it (camelCase, archived as a real boolean).
 export interface ChoreTemplate {

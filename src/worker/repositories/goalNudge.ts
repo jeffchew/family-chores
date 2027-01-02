@@ -12,20 +12,20 @@ import {
   leftToSaveCents,
   vaultPayoutDate,
   type GoalNudgeState,
-} from '../goalNudge';
+} from '../domain/goalNudge';
 import {
   findExtraNudge,
   findWeeklyPace,
   LOW_CONFIDENCE_WEEKS,
   type ExtraNudge,
-} from '../goalPlanner';
-import { INVESTMENT_REF_BUY, INVESTMENT_REF_CANCEL } from '../investments';
+} from '../domain/goalPlanner';
+import { INVESTMENT_REF_BUY, INVESTMENT_REF_CANCEL } from '../domain/investments';
 import {
   mondayOfWeek,
   nyMidnightEpoch,
   SAVINGS_POINT_REF_DEPOSIT,
   SAVINGS_POINT_REF_WITHDRAW,
-} from '../savings';
+} from '../domain/savings';
 import {
   getKidGoalState,
   loadCorePlannerInputsWithExtra,

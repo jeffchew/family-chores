@@ -136,7 +136,7 @@ Only start this if contributors will change views often. It adds tooling.
 | Step | Work | Exit check |
 |---|---|---|
 | E1 | Decide the runner. Option 1: Playwright component or page tests, which reuse the browser and axe setup already in `e2e/`. Option 2: a second Vitest project using `happy-dom` plus Testing Library. Record the choice in a short ADR. | ADR merged. |
-| E2 | Cover the largest and riskiest views first: `Home.tsx`, `ChorePanel.tsx`, `ChallengesAndBadges.tsx`, `Shop.tsx`, `Investments.tsx`. Test role-based rendering (kid cannot see parent controls) and money formatting. | Each view has tests for its main states: loading, empty, error, offline. |
+| E2 | Cover the largest and riskiest views first: `KidHome.tsx`, `ParentHome.tsx`, `ChorePanel.tsx`, `ChallengesAndBadges.tsx`, `Shop.tsx`, `Investments.tsx`. Test role-based rendering (kid cannot see parent controls) and money formatting. | Each view has tests for its main states: loading, empty, error, offline. |
 | E3 | Add one more end-to-end spec per major flow that has none: savings transfer, Time Vault buy and redeem, parent adjustment, achievements claim. | New specs pass on desktop and mobile in CI. |
 
 Phase E is done.

@@ -56,7 +56,7 @@ We want a flexible **Savings** account that teaches the real-world three-bucket 
 ### 3. Time Vault interoperability (extends ADR 0034)
 
 - **Choose funding source when opening a Time Vault:**
-  - [`BuyInvestmentModal`](../../src/web/views/BuyInvestmentModal.tsx) adds a **"Pay from"** selector: **`Spendable ($X.XX)`** vs. **`Savings ($Y.YY)`** (`source: 'spendable' | 'savings'`, defaulting to `'spendable'` on the API for backward compatibility, and in the UI defaulting to Spendable when it can afford a vault or Savings if only Savings can).
+  - [`BuyInvestmentModal`](../../src/web/views/investments/BuyInvestmentModal.tsx) adds a **"Pay from"** selector: **`Spendable ($X.XX)`** vs. **`Savings ($Y.YY)`** (`source: 'spendable' | 'savings'`, defaulting to `'spendable'` on the API for backward compatibility, and in the UI defaulting to Spendable when it can afford a vault or Savings if only Savings can).
   - Preset chips (`$5`, `$10`, `$20`, `$50`) enable/disable against the selected funding source.
   - Funding from Savings deducts `principal_cents` from Savings atomically in the same `db.batch()`, immediately lowering Savings so those dollars switch from Savings yield to Time Vault yield without double-dipping.
 - **Choose payout destination when redeeming a matured Time Vault:**

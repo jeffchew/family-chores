@@ -7,7 +7,11 @@
 //
 // Privacy invariant: NEVER select users.email, users.display_name, sessions, login_challenges,
 // push_tokens, user_avatars, chat_logs, kid_comment, review_comment, or client_id.
-import { parseStoredChoreTiers, parseStoredQualifyingTiers, type ChoreTier } from '../choreTiers';
+import {
+  parseStoredChoreTiers,
+  parseStoredQualifyingTiers,
+  type ChoreTier,
+} from '../domain/choreTiers';
 
 const TEMPLATE_LIMIT = 200;
 const ASSIGNMENT_LIMIT = 500;

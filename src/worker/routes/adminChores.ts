@@ -13,20 +13,21 @@ import {
   MAX_WEEKLY_TARGET_DAYS,
   MIN_WEEKLY_TARGET_DAYS,
   type MonthlyTargetWeeks,
-} from '../achievements';
+} from '../domain/achievements';
 import type { AppContext } from '../bindings';
-import { parseOptionalChoreCategory } from '../categories';
-import { MAX_TIER_LABEL_LENGTH, minTierValueCents, parseChoreTiers } from '../choreTiers';
+import { parseOptionalChoreCategory } from '../domain/categories';
+import { MAX_TIER_LABEL_LENGTH, minTierValueCents, parseChoreTiers } from '../domain/choreTiers';
 import { nowSeconds } from '../middleware';
-import { notifyChoreSubmitted, runPushInBackground } from '../notify';
-import { silentPushSender, type PushSender } from '../push';
+import { notifyChoreSubmitted, runPushInBackground } from '../services/notify';
+import { silentPushSender, type PushSender } from '../services/push';
 import {
   isLocalDate,
   localDate,
   parseCadence,
   resolveChoreDate,
   type Cadence,
-} from '../recurrence';
+} from '../domain/recurrence';
+import { listKidPendingBonusRequests } from '../repositories/bonusRequests';
 import {
   archiveChore,
   createChore,
@@ -62,7 +63,7 @@ import {
   parseBuyInvestmentBody,
   parseGiftInvestmentBody,
   parseRedeemInvestmentBody,
-} from './investmentInput';
+} from './validation/investmentInput';
 import {
   handleDepositToSavings,
   handleRedeemSavingsInterest,
@@ -70,8 +71,8 @@ import {
   handleWithdrawFromSavings,
   parseAutoSaveBody,
   parseSavingsTransferBody,
-} from './savingsInput';
-import { kidHomePayload } from './redemptionInput';
+} from './validation/savingsInput';
+import { kidHomePayload } from './validation/redemptionInput';
 import { findActiveKidIds } from '../repositories/users';
 import {
   createChoreTemplate,
@@ -610,13 +611,14 @@ export function createAdminChoreRoutes(push: PushSender = silentPushSender): Hon
     const day = resolveChoreDate(c.req.query('date'), now);
     if (day === null) return c.json({ error: 'invalid_input' }, 400);
     await refreshKidOccurrences(c.env.DB, id, now, day);
-    const [chores, pendingDates] = await Promise.all([
+    const [chores, pendingDates, pendingBonusRequests] = await Promise.all([
       day === localDate(now)
         ? listCurrentKidChores(c.env.DB, id, now)
         : listKidChoresOnDay(c.env.DB, id, day),
       listPendingChoreDates(c.env.DB, id, now),
+      listKidPendingBonusRequests(c.env.DB, id),
     ]);
-    return c.json({ chores, pendingDates });
+    return c.json({ chores, pendingDates, pendingBonusRequests });
   });
 
   // "View as kid" (ADR 0007, ADR 0034): a kid's money, for the balance next to the preview switcher.

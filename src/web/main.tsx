@@ -3,7 +3,7 @@
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { App } from './App';
-import { AppErrorBoundary } from './AppErrorBoundary';
+import { AppErrorBoundary } from './components/AppErrorBoundary';
 // Global styles. Importing here lets Vite bundle the Carbon CSS and fonts.
 import './styles.scss';
 

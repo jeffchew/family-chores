@@ -9,11 +9,11 @@ import {
   MAX_BADGE_THRESHOLD,
   MAX_CHALLENGE_TARGET,
   type ChoreBadgeMetric,
-} from '../achievements';
+} from '../domain/achievements';
 import type { AppContext } from '../bindings';
-import { parseBadgeQualifyingTiers } from '../choreTiers';
+import { parseBadgeQualifyingTiers } from '../domain/choreTiers';
 import { nowSeconds } from '../middleware';
-import { isLocalDate, localDate } from '../recurrence';
+import { isLocalDate, localDate } from '../domain/recurrence';
 import {
   archiveChoreBadge,
   archiveCountdownChallenge,
@@ -37,7 +37,7 @@ import {
   handleClaimHabitWeek,
   parseClaimHabitMonthBody,
   parseClaimHabitWeekBody,
-} from './achievementInput';
+} from './validation/achievementInput';
 import {
   asObject,
   ICON_KEY,

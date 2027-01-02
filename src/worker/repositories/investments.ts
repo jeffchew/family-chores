@@ -16,8 +16,12 @@ import {
   isValidGiftPrincipalCents,
   MAX_ACTIVE_INVESTMENTS,
   SECONDS_PER_DAY,
-} from '../investments';
-import { SAVINGS_REF_CD_BUY, SAVINGS_REF_CD_REDEEM, type InvestmentBucket } from '../savings';
+} from '../domain/investments';
+import {
+  SAVINGS_REF_CD_BUY,
+  SAVINGS_REF_CD_REDEEM,
+  type InvestmentBucket,
+} from '../domain/savings';
 import { evaluateKidSavings, SAVINGS_FAST_PATH_LIMIT, type RawSavingsRow } from './savings';
 
 export type InvestmentStatus = 'active' | 'redeemed' | 'cancelled';

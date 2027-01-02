@@ -14,7 +14,7 @@ vi.mock('../../src/web/App', () => ({
     return <p>the app</p>;
   },
 }));
-vi.mock('../../src/web/swRecovery', () => ({
+vi.mock('../../src/web/offline/swRecovery', () => ({
   checkForWaitingUpdate: vi.fn().mockResolvedValue(undefined),
   reloadWithLatestBuild: vi.fn().mockReturnValue(new Promise(() => {})),
 }));

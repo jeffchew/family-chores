@@ -7,7 +7,7 @@
 // (including "View as kid" preview sessions) are never logged.
 import { Hono } from 'hono';
 import type { AppContext } from '../bindings';
-import { runHouseholdChat, type ChatTurn } from '../gemini';
+import { runHouseholdChat, type ChatTurn } from '../services/gemini';
 import {
   classifyChatTopic,
   countRecentKidChatTurns,

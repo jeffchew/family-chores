@@ -23,7 +23,7 @@ import {
   type DemoPersonaKey,
   type Me,
 } from '../api';
-import { Card } from '../Card';
+import { Card } from '../components/Card';
 
 // Which step is showing in email-OTP mode.
 type Step = 'email' | 'code';

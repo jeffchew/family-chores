@@ -34,20 +34,20 @@ vi.mock('../../src/web/api', async (importOriginal) => ({
     return () => mocks.cacheListeners.delete(listener);
   },
 }));
-vi.mock('../../src/web/format', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../src/web/format')>()),
+vi.mock('../../src/web/lib/format', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../src/web/lib/format')>()),
   setHouseholdTimeZone: mocks.setTimeZone,
 }));
-vi.mock('../../src/web/offlineStore', () => ({ clearReads: mocks.clearReads }));
-vi.mock('../../src/web/offlineSync', () => ({
+vi.mock('../../src/web/offline/offlineStore', () => ({ clearReads: mocks.clearReads }));
+vi.mock('../../src/web/offline/offlineSync', () => ({
   clearRefusals: mocks.clearRefusals,
   syncQueue: mocks.syncQueue,
 }));
-vi.mock('../../src/web/push', () => ({
+vi.mock('../../src/web/lib/push', () => ({
   startPushSession: mocks.startPush,
   cleanupPushOnSignOut: mocks.cleanupPush,
 }));
-vi.mock('../../src/web/UpdatePrompt', () => ({ UpdatePrompt: () => null }));
+vi.mock('../../src/web/components/UpdatePrompt', () => ({ UpdatePrompt: () => null }));
 
 vi.mock('../../src/web/views/SignIn', () => ({
   SignIn: (p: { onSignedIn: (me: Me) => void; onBeforeDemoSignIn?: () => Promise<void> }) => (
@@ -58,8 +58,8 @@ vi.mock('../../src/web/views/SignIn', () => ({
     </div>
   ),
 }));
-vi.mock('../../src/web/views/Home', async () => {
-  const { useAppRefresh } = await import('../../src/web/useStaleRefresh');
+vi.mock('../../src/web/views/home/ParentHome', async () => {
+  const { useAppRefresh } = await import('../../src/web/hooks/useStaleRefresh');
   return {
     ParentHome: (p: { onViewHistory: (kidId: number) => void }) => {
       useAppRefresh(mocks.refreshed);
@@ -73,8 +73,8 @@ vi.mock('../../src/web/views/Home', async () => {
     KidHome: () => null,
   };
 });
-vi.mock('../../src/web/views/KidScreens', async () => {
-  const { useAppRefresh } = await import('../../src/web/useStaleRefresh');
+vi.mock('../../src/web/views/home/KidScreens', async () => {
+  const { useAppRefresh } = await import('../../src/web/hooks/useStaleRefresh');
   return {
     KidScreens: (p: {
       me: Me;
@@ -99,32 +99,37 @@ vi.mock('../../src/web/views/KidScreens', async () => {
     },
   };
 });
-vi.mock('../../src/web/views/ParentHistory', () => ({
+vi.mock('../../src/web/views/home/ParentHistory', () => ({
   ParentHistory: (p: { initialKidId?: number }) => (
     <p>{`screen: history kid=${p.initialKidId ?? 'all'}`}</p>
   ),
 }));
-vi.mock('../../src/web/views/Chores', () => ({
+vi.mock('../../src/web/views/chores/Chores', () => ({
   Chores: () => {
     if (mocks.choresBroken.value) throw new Error('chunk failed to load');
     return <p>screen: chores</p>;
   },
 }));
-vi.mock('../../src/web/views/Rewards', () => ({
+vi.mock('../../src/web/views/rewards/Rewards', () => ({
   Rewards: (p: { isDemo?: boolean }) => <p>{`screen: rewards demo=${p.isDemo}`}</p>,
 }));
-vi.mock('../../src/web/views/ChallengesAndBadges', () => ({
+vi.mock('../../src/web/views/achievements/ChallengesAndBadges', () => ({
   ChallengesAndBadges: () => <p>screen: challenges</p>,
 }));
-vi.mock('../../src/web/views/People', () => ({
-  People: (p: { meId: number; isDemo?: boolean }) => (
-    <p>{`screen: people me=${p.meId} demo=${p.isDemo}`}</p>
+vi.mock('../../src/web/views/people/People', () => ({
+  People: (p: { meId: number; isDemo?: boolean; onPeopleChanged?: () => void }) => (
+    <div>
+      <p>{`screen: people me=${p.meId} demo=${p.isDemo}`}</p>
+      <button type="button" onClick={() => p.onPeopleChanged?.()}>
+        people changed
+      </button>
+    </div>
   ),
 }));
-vi.mock('../../src/web/views/AppSettings', () => ({
+vi.mock('../../src/web/views/settings/AppSettings', () => ({
   AppSettings: (p: { status: string }) => <p>{`screen: app-settings status=${p.status}`}</p>,
 }));
-vi.mock('../../src/web/views/MySettings', () => ({
+vi.mock('../../src/web/views/settings/MySettings', () => ({
   MySettings: (p: { me: Me; onAvatar: (version: number) => void }) => (
     <div>
       <p>{`screen: my-settings me=${p.me.id}`}</p>
@@ -132,12 +137,12 @@ vi.mock('../../src/web/views/MySettings', () => ({
     </div>
   ),
 }));
-vi.mock('../../src/web/views/ParentInsights', () => ({
+vi.mock('../../src/web/views/insights/ParentInsights', () => ({
   ParentInsights: (p: { theme: string; offline: boolean }) => (
     <p>{`screen: parent-insights theme=${p.theme} offline=${p.offline}`}</p>
   ),
 }));
-vi.mock('../../src/web/views/KidInsights', () => ({
+vi.mock('../../src/web/views/insights/KidInsights', () => ({
   KidInsights: (p: {
     preview?: { id: number };
     initialTab: number;
@@ -164,7 +169,7 @@ vi.mock('../../src/web/views/AssistantModal', () => ({
     </div>
   ),
 }));
-vi.mock('../../src/web/views/KidProfile', () => ({
+vi.mock('../../src/web/views/achievements/KidProfile', () => ({
   KidProfile: (p: { initialKidId: number | null; onBack: () => void }) => (
     <div>
       <p>{`screen: kid-profile kid=${p.initialKidId ?? 'none'}`}</p>
@@ -485,11 +490,16 @@ describe('App: roles', () => {
     expect(await screen.findByText('screen: history kid=all')).toBeTruthy();
   });
 
-  it('reads the kids again after each page change, so a new picture shows up', async () => {
+  it('does not refetch the kids on page changes, and refreshes them when Manage people saves a change', async () => {
     const user = userEvent.setup();
     await boot(parent);
     await waitFor(() => expect(calls('GET', '/api/admin/people')).toHaveLength(1));
+    await goTo(user, 'Manage chores');
+    await screen.findByText('screen: chores');
     await goTo(user, 'Manage people');
+    await screen.findByText(/^screen: people/);
+    expect(calls('GET', '/api/admin/people')).toHaveLength(1);
+    await user.click(screen.getByRole('button', { name: 'people changed' }));
     await waitFor(() => expect(calls('GET', '/api/admin/people')).toHaveLength(2));
   });
 

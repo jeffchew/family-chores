@@ -9,8 +9,8 @@ import { Hono } from 'hono';
 import { setCookie } from 'hono/cookie';
 import type { AppContext } from '../bindings';
 import { nowSeconds, SESSION_COOKIE, SESSION_TTL_SECONDS } from '../middleware';
-import { deviceLabel } from '../deviceLabel';
-import { generateCode, hmacHex, randomToken, sha256Hex, timingSafeEqual } from '../crypto';
+import { deviceLabel } from '../services/deviceLabel';
+import { generateCode, hmacHex, randomToken, sha256Hex, timingSafeEqual } from '../services/crypto';
 import {
   DEMO_SESSION_TTL_SECONDS,
   isDemoMode,
@@ -18,8 +18,8 @@ import {
   publicDemoPersonas,
   requiresDemoAccessCode,
   verifyDemoAccessCode,
-} from '../demo';
-import type { Mailer } from '../mailer';
+} from '../services/demo';
+import type { Mailer } from '../services/mailer';
 import {
   AUTH_RATE_WINDOW_SECONDS,
   consumeChallenge,

@@ -5,7 +5,7 @@
 // `tests/authorization-matrix.test.ts` so kids can never read chat logs or summaries.
 import { Hono } from 'hono';
 import type { AppContext } from '../bindings';
-import { summarizeKidChatThemes } from '../gemini';
+import { summarizeKidChatThemes } from '../services/gemini';
 import {
   CHAT_TOPICS,
   getChatInsightsSummary,

@@ -11,16 +11,16 @@ import {
   MAX_GOAL_CENTS,
   MAX_GOAL_TITLE,
   RECENT_GOALS_LIMIT,
-} from '../goals';
+} from '../domain/goals';
 import {
   forecastGoal,
   type GoalForecast,
   type PlannerPlan,
   type PlannerVault,
   type VaultTermDays,
-} from '../goalPlanner';
-import { localDate } from '../recurrence';
-import { mondayOfWeek, nyMidnightEpoch, shiftYmd } from '../savings';
+} from '../domain/goalPlanner';
+import { localDate } from '../domain/recurrence';
+import { mondayOfWeek, nyMidnightEpoch, shiftYmd } from '../domain/savings';
 
 export type GoalKind = 'amount' | 'reward';
 export type GoalStatus = 'active' | 'completed' | 'cancelled';

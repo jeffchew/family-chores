@@ -6,9 +6,9 @@
 // Fails closed with 401 whenever `DIAGNOSTICS_TOKEN` is unset or the bearer token does not match.
 import { Hono } from 'hono';
 import type { AppContext } from '../bindings';
-import { timingSafeEqual } from '../crypto';
+import { timingSafeEqual } from '../services/crypto';
 import { nowSeconds } from '../middleware';
-import { addDays, isLocalDate, localDate } from '../recurrence';
+import { addDays, isLocalDate, localDate } from '../domain/recurrence';
 import { getDiagnosticsSnapshot } from '../repositories/diagnostics';
 
 const DEFAULT_LOOKBACK_DAYS = 30;

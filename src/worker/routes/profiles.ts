@@ -9,7 +9,7 @@
 import { Hono } from 'hono';
 import type { AppContext } from '../bindings';
 import { nowSeconds } from '../middleware';
-import { MAX_PINNED_BADGES, parseProfileBadgeKey } from '../profiles';
+import { MAX_PINNED_BADGES, parseProfileBadgeKey } from '../domain/profiles';
 import {
   getKidProfile,
   isActiveKidForProfile,
@@ -17,7 +17,7 @@ import {
   updateKidProfileCustomization,
 } from '../repositories/profiles';
 import { asObject, parseId } from './adminChores';
-import { sendAvatar } from './avatarInput';
+import { sendAvatar } from './validation/avatarInput';
 
 interface ParsedProfileCustomization {
   featuredBadgeKey: string | null;

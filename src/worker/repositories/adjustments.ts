@@ -13,7 +13,7 @@
 // - I3 (extended by ADR 0020): a deduct may never take more than the kid has available, which is
 //   balance minus reserved. The check sits inside the INSERT, so two quick taps cannot both pass.
 
-import { toAdjustmentCategory, type AdjustmentCategory } from '../categories';
+import { toAdjustmentCategory, type AdjustmentCategory } from '../domain/categories';
 
 // Why an adjustment did not go through, so the route can answer with the right status.
 export type AdjustFailure =

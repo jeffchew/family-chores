@@ -10,7 +10,7 @@
 // progress" flag, so every test loads a fresh copy.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-type SwModule = typeof import('../../src/web/swRecovery');
+type SwModule = typeof import('../../src/web/offline/swRecovery');
 
 const SETTLE_MS = 1500;
 
@@ -71,7 +71,7 @@ function stubBrowser(serviceWorker = true): void {
 
 async function loadModule(): Promise<SwModule> {
   vi.resetModules();
-  return import('../../src/web/swRecovery');
+  return import('../../src/web/offline/swRecovery');
 }
 
 beforeEach(() => {

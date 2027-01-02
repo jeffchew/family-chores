@@ -5,7 +5,7 @@
 // anonymous caller never reaches these handlers.
 import { Hono } from 'hono';
 import type { AppContext } from '../bindings';
-import { isDemoMode } from '../demo';
+import { isDemoMode } from '../services/demo';
 import { nowSeconds } from '../middleware';
 import { deleteAvatar } from '../repositories/avatars';
 import { listSessionsForUser, revokeSession } from '../repositories/sessions';
@@ -18,7 +18,7 @@ import {
   updateUser,
   userExists,
 } from '../repositories/users';
-import { saveUploadedAvatar, sendAvatar } from './avatarInput';
+import { saveUploadedAvatar, sendAvatar } from './validation/avatarInput';
 
 // Same loose email check as sign-in (routes/auth.ts). The real proof is the code arriving.
 function normalizeEmail(value: unknown): string | null {

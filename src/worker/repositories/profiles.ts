@@ -5,7 +5,7 @@
 // SQL (ADR 0003). Queries here never read balances, ledgers, bonus payouts, or chore templates —
 // only active kids' display names, avatars, earned badges/challenges, personalization, and
 // non-money milestone counts.
-import type { ChoreBadgeMetric } from '../achievements';
+import type { ChoreBadgeMetric } from '../domain/achievements';
 import {
   computeOverallDailyStreak,
   formatChallengeMilestone,
@@ -17,8 +17,8 @@ import {
   parseStoredPinnedBadgeKeys,
   type ProfileBadgeItem,
   type ProfileSeasonGroup,
-} from '../profiles';
-import { localDate } from '../recurrence';
+} from '../domain/profiles';
+import { localDate } from '../domain/recurrence';
 
 const MAX_PROFILE_BADGES = 200;
 const MAX_STREAK_SUBMISSIONS = 1000;

@@ -7,14 +7,19 @@
 import { Hono } from 'hono';
 import { deleteCookie, setCookie } from 'hono/cookie';
 import type { AppContext } from '../bindings';
-import { MAX_TIER_LABEL_LENGTH } from '../choreTiers';
-import { randomToken, sha256Hex } from '../crypto';
-import { DEMO_PERSONAS, DEMO_SESSION_TTL_SECONDS, isDemoMode, parseDemoPersona } from '../demo';
-import { deviceLabel } from '../deviceLabel';
+import { MAX_TIER_LABEL_LENGTH } from '../domain/choreTiers';
+import { randomToken, sha256Hex } from '../services/crypto';
+import {
+  DEMO_PERSONAS,
+  DEMO_SESSION_TTL_SECONDS,
+  isDemoMode,
+  parseDemoPersona,
+} from '../services/demo';
+import { deviceLabel } from '../services/deviceLabel';
 import { nowSeconds, SESSION_COOKIE } from '../middleware';
-import { notifyChoreSubmitted, runPushInBackground } from '../notify';
-import { silentPushSender, type PushSender } from '../push';
-import { cancelBonusRequest } from '../repositories/bonusRequests';
+import { notifyChoreSubmitted, runPushInBackground } from '../services/notify';
+import { silentPushSender, type PushSender } from '../services/push';
+import { cancelBonusRequest, listKidPendingBonusRequests } from '../repositories/bonusRequests';
 import {
   getKidChore,
   listKidChoresOnDay,
@@ -26,7 +31,7 @@ import {
   submitChore,
   withdrawSubmission,
 } from '../repositories/choreSubmissions';
-import { getTimeZone, localDate, resolveChoreDate } from '../recurrence';
+import { getTimeZone, localDate, resolveChoreDate } from '../domain/recurrence';
 import { getKidInsights, getKidInvestmentInsights } from '../repositories/insights';
 import { getKidAchievementsSummary } from '../repositories/achievements';
 import { getKidBalanceWithInvestments, listKidInvestments } from '../repositories/investments';
@@ -51,9 +56,9 @@ import {
   handleClaimHabitWeek,
   parseClaimHabitMonthBody,
   parseClaimHabitWeekBody,
-} from './achievementInput';
-import { saveUploadedAvatar, sendAvatar, sendRewardImage } from './avatarInput';
-import { parseBonusRequestBody, submitBonusRequest } from './bonusRequestInput';
+} from './validation/achievementInput';
+import { saveUploadedAvatar, sendAvatar, sendRewardImage } from './validation/avatarInput';
+import { parseBonusRequestBody, submitBonusRequest } from './validation/bonusRequestInput';
 import {
   handleBuyInvestment,
   handleCancelInvestment,
@@ -61,7 +66,7 @@ import {
   handleRedeemInvestment,
   parseBuyInvestmentBody,
   parseRedeemInvestmentBody,
-} from './investmentInput';
+} from './validation/investmentInput';
 import {
   handleDepositToSavings,
   handleRedeemSavingsInterest,
@@ -69,15 +74,15 @@ import {
   handleWithdrawFromSavings,
   parseAutoSaveBody,
   parseSavingsTransferBody,
-} from './savingsInput';
+} from './validation/savingsInput';
 import {
   buyReward,
   kidHomePayload,
   kidShopPayload,
   parseRewardBuyBody,
   resolveShopDate,
-} from './redemptionInput';
-import { parseTransferBody, sendTransfer } from './transferInput';
+} from './validation/redemptionInput';
+import { parseTransferBody, sendTransfer } from './validation/transferInput';
 
 // FCM registration tokens are opaque ASCII strings (usually ~150 characters). Bounds stop an
 // empty value, whitespace, or an oversized body.
@@ -231,15 +236,17 @@ export function createMeRoutes(push: PushSender = silentPushSender): Hono<AppCon
     const now = new Date();
     const day = resolveChoreDate(c.req.query('date'), now);
     if (day === null) return c.json({ error: 'invalid_input' }, 400);
-    if (actor.role !== 'kid') return c.json({ chores: [], pendingDates: [] });
+    if (actor.role !== 'kid')
+      return c.json({ chores: [], pendingDates: [], pendingBonusRequests: [] });
     await refreshKidOccurrences(c.env.DB, actor.id, now, day);
-    const [chores, pendingDates] = await Promise.all([
+    const [chores, pendingDates, pendingBonusRequests] = await Promise.all([
       day === localDate(now)
         ? listCurrentKidChores(c.env.DB, actor.id, now)
         : listKidChoresOnDay(c.env.DB, actor.id, day),
       listPendingChoreDates(c.env.DB, actor.id, now),
+      listKidPendingBonusRequests(c.env.DB, actor.id),
     ]);
-    return c.json({ chores, pendingDates });
+    return c.json({ chores, pendingDates, pendingBonusRequests });
   });
 
   // One of my chores. Scoped to my id in the query, so a sibling's occurrence id gives the same

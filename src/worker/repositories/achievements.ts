@@ -26,14 +26,14 @@ import {
   type CountdownChallengeStatus,
   type MonthlyTargetWeeks,
   type StreakTheme,
-} from '../achievements';
+} from '../domain/achievements';
 import {
   parseStoredChoreTiers,
   parseStoredQualifyingTiers,
   serializeQualifyingTiers,
   type ChoreTier,
-} from '../choreTiers';
-import { localDate } from '../recurrence';
+} from '../domain/choreTiers';
+import { localDate } from '../domain/recurrence';
 
 const LIST_LIMIT = 200;
 const SUBMISSION_SCAN_LIMIT = 5000;

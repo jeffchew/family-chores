@@ -8,7 +8,7 @@
 import { Hono } from 'hono';
 import type { AppContext } from '../bindings';
 import { nowSeconds } from '../middleware';
-import { localDate } from '../recurrence';
+import { localDate } from '../domain/recurrence';
 import { getKidGoalPayload, type KidGoalPayload } from '../repositories/goals';
 import { getGoalNudge } from '../repositories/goalNudge';
 import { findActiveKidIds } from '../repositories/users';
@@ -21,7 +21,7 @@ import {
   handleUpdateGoal,
   parseCreateGoalBody,
   parsePatchGoalBody,
-} from './goalInput';
+} from './validation/goalInput';
 
 // A parent has no goal of their own, so /api/me/goal answers with an empty payload (the same
 // pattern as /api/me/investments).

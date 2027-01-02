@@ -25,13 +25,10 @@
     "../vitest.config.ts",
     "../worker-configuration.d.ts",
     "../src/worker",
-    "../src/web/duplicateChores.ts",
-    "../src/web/format.ts",
-    "../src/web/goalPlanner.ts",
-    "../src/web/growthComparison.ts",
-    "../src/web/investments.ts",
-    "../src/web/savings.ts",
-    "../src/web/offlineQueue.ts",
-    "../src/web/offlineReads.ts"
+    "../src/web/lib/badgeArt.ts",
+    "../src/web/lib/legacySounds.ts",
+    "../src/web/lib/soundCatalog.ts",
+    "../src/web/offline/offlineQueue.ts",
+    "../src/web/offline/offlineReads.ts"
   ]
 }

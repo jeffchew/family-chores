@@ -2,7 +2,7 @@
 //
 // Why a repository: ADR 0003 requires all SQL to live in src/worker/repositories, so routes
 // never touch the database directly. An ESLint rule enforces this.
-import { parseCadence, type Cadence } from '../recurrence';
+import { parseCadence, type Cadence } from '../domain/recurrence';
 
 // An assignment as the parent chore builder sees it, with the template title and kid name
 // joined in so the screen needs no second request.

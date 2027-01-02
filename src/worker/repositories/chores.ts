@@ -8,10 +8,10 @@
 // here changes the schema.
 //
 // Why a repository: ADR 0003 requires all SQL to live in src/worker/repositories.
-import type { MonthlyTargetWeeks, StreakTheme } from '../achievements';
-import type { ChoreCategory } from '../categories';
-import { serializeChoreTiers, type ChoreTier } from '../choreTiers';
-import type { Cadence } from '../recurrence';
+import type { MonthlyTargetWeeks, StreakTheme } from '../domain/achievements';
+import type { ChoreCategory } from '../domain/categories';
+import { serializeChoreTiers, type ChoreTier } from '../domain/choreTiers';
+import type { Cadence } from '../domain/recurrence';
 import { listChoreAssignments, type ChoreAssignment } from './choreAssignments';
 import { listChoreTemplates, type ChoreTemplate } from './choreTemplates';
 

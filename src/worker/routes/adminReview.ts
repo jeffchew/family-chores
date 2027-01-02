@@ -14,8 +14,8 @@ import {
   notifyTransferDecided,
   runPushInBackground,
   type KidBatchApprovalSummary,
-} from '../notify';
-import { silentPushSender, type PushSender } from '../push';
+} from '../services/notify';
+import { silentPushSender, type PushSender } from '../services/push';
 import {
   approveBonusRequest,
   listPendingBonusRequests,

@@ -25,7 +25,7 @@ import {
   type PublicConfigMessaging,
 } from '@carbon/ai-chat';
 import { ApiError, sendChatMessage, type ChatTurn, type Me } from '../api';
-import { SAVINGS_EXPLAINER_PROMPT } from '../savings';
+import { SAVINGS_EXPLAINER_PROMPT } from '../lib/savings';
 
 // Matches the server-side caps in src/worker/routes/chat.ts.
 const MAX_HISTORY_TURNS = 12;

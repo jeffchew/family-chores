@@ -58,7 +58,7 @@ import {
   triggerAppRefresh,
   useAppRefresh,
   usePolling,
-} from '../../src/web/useStaleRefresh';
+} from '../../src/web/hooks/useStaleRefresh';
 
 /** Runs a hook like a component render: hooks first, then the effects that need to run. */
 function mount(hook: () => void) {

@@ -15,8 +15,8 @@
 // - I4: each approved bonus request has exactly one ledger row, guarded by the UNIQUE
 //   (type, ref_type, ref_id) key, so a retry or second parent can never pay twice.
 
-import { toBonusRequestCategory, type BonusRequestCategory } from '../categories';
-import { SAVINGS_POINT_REF_DEPOSIT, SAVINGS_REF_AUTO_SAVE } from '../savings';
+import { toBonusRequestCategory, type BonusRequestCategory } from '../domain/categories';
+import { SAVINGS_POINT_REF_DEPOSIT, SAVINGS_REF_AUTO_SAVE } from '../domain/savings';
 
 // Why a bonus request did not go through, so the route can answer with the right status.
 export type BonusRequestFailure = 'not_found' | 'client_id_conflict';
@@ -494,6 +494,42 @@ export async function listKidBonusRequests(
     category: toBonusRequestCategory(row.category),
     reviewComment: row.review_comment,
     reviewerName: row.reviewer_name,
+    at: row.at,
+  }));
+}
+
+/**
+ * Lists only a kid's pending bonus requests, newest first, for the Chores Pending tab. Uses the
+ * same item shape as Home so both views draw the same card. Always filtered by kid_id (ADR 0003).
+ */
+export async function listKidPendingBonusRequests(
+  db: D1Database,
+  kidId: number,
+): Promise<KidBonusRequestItem[]> {
+  const { results } = await db
+    .prepare(
+      `SELECT id, amount_cents, comment, category, requested_at AS at
+       FROM bonus_requests
+       WHERE kid_id = ? AND status = 'pending'
+       ORDER BY requested_at DESC, id DESC
+       LIMIT ${PENDING_LIST_LIMIT}`,
+    )
+    .bind(kidId)
+    .all<{
+      id: number;
+      amount_cents: number;
+      comment: string;
+      category: string | null;
+      at: number;
+    }>();
+  return results.map((row) => ({
+    id: row.id,
+    status: 'pending' as const,
+    amountCents: row.amount_cents,
+    comment: row.comment,
+    category: toBonusRequestCategory(row.category),
+    reviewComment: null,
+    reviewerName: null,
     at: row.at,
   }));
 }

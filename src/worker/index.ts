@@ -6,15 +6,15 @@
 // Routes stay thin. All database access goes through src/worker/repositories (ADR 0003).
 import { Hono } from 'hono';
 import type { AppContext, AppEnv } from './bindings';
-import { createEmailMailer, type Mailer } from './mailer';
+import { createEmailMailer, type Mailer } from './services/mailer';
 import {
   requireRole,
   requireSameOrigin,
   requireSession,
   setApiSecurityHeaders,
 } from './middleware';
-import { createFcmPushSender, silentPushSender, type PushSender } from './push';
-import { setTimeZone } from './recurrence';
+import { createFcmPushSender, silentPushSender, type PushSender } from './services/push';
+import { setTimeZone } from './domain/recurrence';
 import { getMeta } from './repositories/meta';
 import { createAdminRoutes } from './routes/admin';
 import { createAdminAchievementRoutes } from './routes/adminAchievements';

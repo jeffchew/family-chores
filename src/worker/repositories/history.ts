@@ -14,21 +14,21 @@ import {
   type AdjustmentCategory,
   type BonusRequestCategory,
   type ChoreCategory,
-} from '../categories';
-import { formatChoreTitleWithTier } from '../choreTiers';
+} from '../domain/categories';
+import { formatChoreTitleWithTier } from '../domain/choreTiers';
 import {
   INVESTMENT_REF_BONUS,
   INVESTMENT_REF_BUY,
   INVESTMENT_REF_CANCEL,
   INVESTMENT_REF_PRINCIPAL,
   isInvestmentRefType,
-} from '../investments';
-import { ADHOC_PERIOD_KEY, localDate } from '../recurrence';
+} from '../domain/investments';
+import { ADHOC_PERIOD_KEY, localDate } from '../domain/recurrence';
 import {
   isSavingsPointTransferRefType,
   SAVINGS_POINT_REF_DEPOSIT,
   SAVINGS_POINT_REF_WITHDRAW,
-} from '../savings';
+} from '../domain/savings';
 import { nyDayStartEpoch } from './chatQueries';
 
 export type HistoryRange = '1' | 'yesterday' | '7' | '30' | '90' | 'all';

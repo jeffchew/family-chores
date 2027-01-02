@@ -11,12 +11,12 @@
 // state in module variables, so every test loads fresh copies.
 import { IDBFactory } from 'fake-indexeddb';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { QueuedSubmit } from '../../src/web/offlineQueue';
+import type { QueuedSubmit } from '../../src/web/offline/offlineQueue';
 
 interface Modules {
   api: typeof import('../../src/web/api');
-  sync: typeof import('../../src/web/offlineSync');
-  store: typeof import('../../src/web/offlineStore');
+  sync: typeof import('../../src/web/offline/offlineSync');
+  store: typeof import('../../src/web/offline/offlineStore');
 }
 
 /** Loads fresh copies of the modules on top of an empty in-memory IndexedDB. */
@@ -25,8 +25,8 @@ async function load(): Promise<Modules> {
   vi.stubGlobal('indexedDB', new IDBFactory());
   return {
     api: await import('../../src/web/api'),
-    sync: await import('../../src/web/offlineSync'),
-    store: await import('../../src/web/offlineStore'),
+    sync: await import('../../src/web/offline/offlineSync'),
+    store: await import('../../src/web/offline/offlineStore'),
   };
 }
 
@@ -113,7 +113,7 @@ describe('readStore (IndexedDB)', () => {
 
   it('ignores a saved answer older than the time limit', async () => {
     const { store } = await load();
-    const { READ_CACHE_TTL_MS } = await import('../../src/web/offlineReads');
+    const { READ_CACHE_TTL_MS } = await import('../../src/web/offline/offlineReads');
     const now = Date.now();
     const spy = vi.spyOn(Date, 'now');
     spy.mockReturnValue(now - READ_CACHE_TTL_MS - 1000);
@@ -135,7 +135,7 @@ describe('readStore (IndexedDB)', () => {
 
   it('prunes old and surplus answers, keeping the "me" answer last to go', async () => {
     const { store } = await load();
-    const { READ_CACHE_MAX_ENTRIES } = await import('../../src/web/offlineReads');
+    const { READ_CACHE_MAX_ENTRIES } = await import('../../src/web/offline/offlineReads');
     const base = Date.now();
     const spy = vi.spyOn(Date, 'now');
     // "me" is the oldest of all, yet must survive. Pruning runs on the first put and every 25th.

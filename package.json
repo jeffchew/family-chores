@@ -97,10 +97,10 @@
     "hono": "4.13.26",
     "react": "19.3.1",
     "react-dom": "19.3.1",
-    "react-easy-crop": "^6.2.5"
+    "react-easy-crop": "6.2.5"
   },
   "overrides": {
-    "ws": "8.23.1",
+    "ws": "8.23.4",
     "@stryker-mutator/core": {
       "minimatch": "11.0.19"
     },

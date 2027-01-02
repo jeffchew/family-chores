@@ -7,7 +7,7 @@
 // Privacy boundary (ADR 0030): only kid sessions (`actor.role === 'kid'`) are ever logged here.
 // Parent chats and parent "View as kid" preview chats (whose server actor is still 'parent')
 // are never recorded.
-import { getTimeZone, localDate } from '../recurrence';
+import { getTimeZone, localDate } from '../domain/recurrence';
 import { nyDayStartEpoch } from './chatQueries';
 
 export const CHAT_TOPICS = [

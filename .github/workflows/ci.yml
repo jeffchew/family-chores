@@ -57,10 +57,11 @@ jobs:
             npx commitlint --last --verbose
           fi
       - name: Check (types, lint, format, migrations, docs)
-        run: npm run check
-      # Coverage thresholds enforced (docs/test-plan.md F1). Fails the build if coverage drops
-      # below configured thresholds in vitest.config.ts.
-      - name: Coverage
+        run: npm run typecheck && npm run lint && npm run format:check && npm run check:migrations && npm run check:docs
+      # Runs the full test suite once with coverage thresholds enforced (docs/test-plan.md F1),
+      # avoiding a duplicate Vitest run after `npm run check`. Fails the build if any test fails or
+      # coverage drops below configured thresholds in vitest.config.ts.
+      - name: Tests & coverage
         run: |
           set -o pipefail
           status=0

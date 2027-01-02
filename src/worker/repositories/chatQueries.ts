@@ -9,10 +9,10 @@
 // Free-tier budget (ADR 0002): every query runs against existing kid-scoped indexes with explicit
 // row limits so a chat question can never trigger a full table scan or blow the daily D1 budget.
 import type { Actor, Role } from '../actor';
-import { formatChoreTitleWithTier } from '../choreTiers';
-import { isInvestmentPrincipalRefType } from '../investments';
-import { getTimeZone, localDate } from '../recurrence';
-import { isSavingsPointTransferRefType, SAVINGS_INTEREST_CAP_CENTS } from '../savings';
+import { formatChoreTitleWithTier } from '../domain/choreTiers';
+import { isInvestmentPrincipalRefType } from '../domain/investments';
+import { getTimeZone, localDate } from '../domain/recurrence';
+import { isSavingsPointTransferRefType, SAVINGS_INTEREST_CAP_CENTS } from '../domain/savings';
 import { getInvestingTotalsByKid } from './investments';
 import { evaluateKidSavings, SAVINGS_FAST_PATH_LIMIT, type RawSavingsRow } from './savings';
 

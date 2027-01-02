@@ -7,8 +7,8 @@ import { env } from 'cloudflare:workers';
 import { createExecutionContext, waitOnExecutionContext } from 'cloudflare:test';
 import { createApp } from '../src/worker';
 import type { Role } from '../src/worker/actor';
-import { randomToken, sha256Hex } from '../src/worker/crypto';
-import type { Mailer } from '../src/worker/mailer';
+import { randomToken, sha256Hex } from '../src/worker/services/crypto';
+import type { Mailer } from '../src/worker/services/mailer';
 import { insertSession } from '../src/worker/repositories/sessions';
 import { createUser } from '../src/worker/repositories/users';
 
